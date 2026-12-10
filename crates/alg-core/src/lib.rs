@@ -6,8 +6,12 @@
 pub mod aircraft;
 pub mod cache;
 pub mod http;
+pub mod progress;
+pub mod retrieval;
 pub mod trace;
 
+#[cfg(test)]
+mod testserver;
 /// Version of the core library, recorded in archive manifests.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -28,6 +32,22 @@ pub enum Error {
     Resolve(#[from] aircraft::ResolveError),
     #[error("network: {0}")]
     Network(#[from] reqwest::Error),
+    #[error("HTTP {status} from {url}")]
+    Http { url: String, status: u16 },
+    #[error("retrieval: {0}")]
+    Retrieval(String),
+    #[error("no release for {day}: {detail}")]
+    NoRelease {
+        day: jiff::civil::Date,
+        detail: String,
+    },
+    /// Probing could not make sense of the archive layout; the full-download
+    /// fallback applies.
+    #[error("archive layout: {0}")]
+    Layout(String),
+    /// A release asset changed since it was indexed.
+    #[error("release asset changed: {0}")]
+    AssetChanged(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

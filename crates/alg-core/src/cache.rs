@@ -5,6 +5,7 @@
 //!   CACHEDIR.TAG
 //!   cache.json                              {"layout": 1}
 //!   db/aircraft.csv.gz, db/aircraft.json
+//!   releases/globe_history_<year>.md, .json
 //!   index/<YYYY-MM-DD>/<release-tag>.json
 //!   traces/<YYYY-MM-DD>/<release-tag>/<icao>.json.gz
 //!   fixtures/                               development-only, rebuilt from recipes
@@ -111,6 +112,20 @@ impl Cache {
     /// Provenance of the aircraft database (URL, fetch time, hash).
     pub fn aircraft_db_meta(&self) -> PathBuf {
         self.root.join("db").join("aircraft.json")
+    }
+
+    /// A cached `RELEASES.md` of `adsblol/globe_history_<year>`.
+    pub fn releases_list(&self, year: i16) -> PathBuf {
+        self.root
+            .join("releases")
+            .join(format!("globe_history_{year}.md"))
+    }
+
+    /// Provenance of [`Self::releases_list`] (URL, fetch time, ETag).
+    pub fn releases_list_meta(&self, year: i16) -> PathBuf {
+        self.root
+            .join("releases")
+            .join(format!("globe_history_{year}.json"))
     }
 
     /// Per-day bucket index for one release.
