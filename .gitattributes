@@ -1,0 +1,2 @@
+# Fixtures must stay byte-exact (hashes are recorded).
+fixtures/** binary
