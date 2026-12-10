@@ -65,6 +65,17 @@ Validation:
 - a window ending within the last ~30 h is warned as "data may not be published yet"
 - a window before the first available archive is rejected as "no archive"
 
+Implementation (`alg_core::window`, P2 `p2/windows`):
+- **Half-open windows**, `[start, end)`. A window ending at 00:00 UTC does not touch the next UTC day, so a "midnight to midnight" window costs one day's retrieval, not two.
+- **Time zones** come from the IANA database bundled into the binary (jiff `tzdb-bundle-always`), so a zone behaves the same on every platform and machine.
+- **Input.** `YYYY-MM-DD HH:MM[:SS]` (a `T` works too) plus an IANA zone per bound. An unknown zone is an error naming the bound.
+- **DST.** A local time in a gap is rejected. A time in an overlap is rejected with both candidate instants until the bound carries a choice (`earlier`/`later`); a choice on an unambiguous time is ignored.
+- **Length.** "72 h" is elapsed time between the UTC instants, so a window across a DST change is measured correctly.
+- **Archive start.** A window that ends on or before 2023-02-16T00:00Z is rejected ("no archive"). One that only starts before it is accepted with a warning, and its days start at 2023-02-16.
+- **Publication.** A window ending less than 30 h before now is warned "data may not be published yet". A window *starting* in the future is rejected, which the outline did not say.
+- **Days.** Each window maps to the UTC days it touches. `window::utc_days` takes the union over all windows, so each day is retrieved once.
+- **Points.** `window_points` takes traces from several days and sources (the merge mode), keeps the points inside the window, sorts them by time and keeps one point per millisecond, from the first trace given (the caller orders sources by priority).
+
 Example UI layout, preamble:
   (In drawing the UI, to preserve space, refer to the following legend      )
   (  $TC  = Trash-can, deletes selected row                                 )

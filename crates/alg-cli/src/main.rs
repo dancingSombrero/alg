@@ -44,6 +44,21 @@ enum Command {
         #[arg(long)]
         offline: bool,
     },
+    /// Validate a time window and show its UTC bounds and days.
+    Window {
+        /// Start, local time: "YYYY-MM-DD HH:MM".
+        #[arg(long)]
+        from: String,
+        /// End, local time (exclusive).
+        #[arg(long)]
+        to: String,
+        /// IANA time zone of the start (and the end, unless --to-tz).
+        #[arg(long)]
+        tz: String,
+        /// IANA time zone of the end.
+        #[arg(long)]
+        to_tz: Option<String>,
+    },
     /// List the releases for a UTC day, and which would be used.
     Releases {
         /// UTC day, YYYY-MM-DD.
@@ -112,6 +127,38 @@ async fn main() -> anyhow::Result<()> {
         } => {
             let cache = open_cache(cli.cache_dir.as_deref())?;
             resolve(&cache, &aircraft, hex, reg, offline).await
+        }
+        Command::Window {
+            from,
+            to,
+            tz,
+            to_tz,
+        } => {
+            let w = alg_core::window::Window::parse(
+                &from,
+                &to,
+                &tz,
+                to_tz.as_deref(),
+                jiff::Timestamp::now(),
+            )?;
+            println!(
+                "start:  {} {}  = {}",
+                w.start_bound.local, w.start_bound.zone, w.start
+            );
+            println!(
+                "end:    {} {}  = {} (exclusive)",
+                w.end_bound.local, w.end_bound.zone, w.end
+            );
+            println!(
+                "length: {:.2} h",
+                w.end.duration_since(w.start).as_secs_f64() / 3600.0
+            );
+            let days: Vec<String> = w.utc_days().iter().map(ToString::to_string).collect();
+            println!("days:   {}", days.join(", "));
+            for warning in &w.warnings {
+                println!("warning: {warning}");
+            }
+            Ok(())
         }
         Command::Releases { day, source } => {
             retrieve::releases(open_cache(cli.cache_dir.as_deref())?, day, source).await

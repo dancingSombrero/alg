@@ -31,6 +31,7 @@ Run Rust commands from the repository root and npm commands from `app/`.
 | Show the cache root | `cargo run -p alg-cli -- cache path` |
 | Resolve an aircraft to its hex | `cargo run -p alg-cli -- resolve N3731T` (`--offline` uses the cached DB only) |
 | Download / revalidate the aircraft DB | `cargo run -p alg-cli -- db update [--force]` |
+| Validate a time window (UTC bounds, days) | `cargo run -p alg-cli -- window --from "2026-12-08 18:00" --to "2026-12-09 01:00" --tz America/New_York` |
 | List a day's releases | `cargo run -p alg-cli -- releases 2026-12-08` |
 | Extract one day's trace into the cache | `cargo run -p alg-cli -- trace N3731T --day 2026-12-08 [--out DIR]` |
 | Rebuild the aircraft DB test slice | `cargo run -p alg-cli -- --cache-dir .cache dev aircraft-db-slice` |

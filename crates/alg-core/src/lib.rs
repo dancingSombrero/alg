@@ -9,6 +9,7 @@ pub mod http;
 pub mod progress;
 pub mod retrieval;
 pub mod trace;
+pub mod window;
 
 #[cfg(test)]
 mod testserver;
