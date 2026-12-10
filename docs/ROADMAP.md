@@ -4,7 +4,7 @@
 ## General guidelines
 - Development proceeds in phases, and on branches.
 - Standard branching conventions: pull latest from main, create a feature branch, make commits, implement testing and await review, merge to main when ready.
-- Branches are named `pN/<topic>` (e.g. `p2/bucket-index`). PRs to main are gated by CI.
+- Branches are named `pN/<topic>` (e.g. `p2/bucket-index`). For now, finished branches are merged into main locally once their tests pass. Pull requests gated by CI will come in once the project matures.
 - There can be multiple branches and merges into main within a phase, but no single branch should span the work across multiple phases without prior authorization and reasonable cause.
 - Tests that hit the network (GitHub releases, aircraft DB) are opt-in (`#[ignore]` / a separate job), so CI stays fast, deterministic and light on GitHub. Default tests run against checked-in fixtures.
 
