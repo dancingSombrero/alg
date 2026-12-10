@@ -1,0 +1,23 @@
+{
+  "description": "Recipe for the aircraft DB test slice. The slice itself is NOT committed: it is rebuilt into the cache with `alg dev aircraft-db-slice` (see fixtures/README.md).",
+  "source": {
+    "repository": "wiedehopf/tar1090-db",
+    "branch": "csv",
+    "url": "https://github.com/wiedehopf/tar1090-db/raw/csv/aircraft.csv.gz",
+    "originally_fetched": "2026-12-10",
+    "original_sha256": "946d03f6cfddef24f44392e72cf9e7d471c8aa42c2358c751e3f83ed68a9135d",
+    "original_bytes": 8888245,
+    "original_rows": 649978
+  },
+  "selection": {
+    "rule": "The fixture aircraft (A4417D, A2A07D), the first 3 rows, and every 20000th row (1-based row number) whose flags field is '', '00' or '10'. Rows with PIA or LADD flags are never included.",
+    "icao": [
+      "000001", "000011", "000012", "38E3DB", "3DEDA5", "408027", "495152", "717CA7",
+      "7C3B3A", "A001CE", "A060C7", "A0C200", "A18304", "A1E112", "A27910", "A2A07D",
+      "A32540", "A3BC7C", "A4417D", "A46DE4", "A50029", "A65ECB", "A70AAC", "A7D61B",
+      "A88F2C", "A95FC4", "AA06C9", "AAC694", "AB6DE4", "AC371D", "ACDEE3", "ADB5C4",
+      "C003AE", "C060B4"
+    ]
+  },
+  "output": "fixtures/aircraft-db-slice.csv (relative to the cache root)"
+}

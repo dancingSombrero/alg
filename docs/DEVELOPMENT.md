@@ -27,16 +27,27 @@ Run Rust commands from the repository root and npm commands from `app/`.
 | Network tests (opt-in) | `cargo test --workspace -- --ignored` |
 | UI tests | `cd app && npm test` |
 | One UI test | `cd app && npx vitest run -t "renders the header"` |
+| Use the repo-local cache (`.cache/`) | `. scripts/dev-env.ps1` or `. scripts/dev-env.sh` (sets `ALG_CACHE_DIR`) |
+| Show the cache root | `cargo run -p alg-cli -- cache path` |
+| Rebuild the aircraft DB test slice | `cargo run -p alg-cli -- --cache-dir .cache dev aircraft-db-slice` |
 | Rust lint / format | `cargo clippy --workspace --all-targets -- -D warnings` / `cargo fmt --all` |
 | UI lint / format / types | `npm run lint` / `npm run format` / `npm run typecheck` |
 
 A plain `cargo build` or `cargo test` without `--workspace` covers only `alg-core` and
 `alg-cli` (the workspace `default-members`), which skips compiling Tauri.
 
+## Cache
+
+The CLI and app share one cache: `--cache-dir`, else `ALG_CACHE_DIR`, else the OS
+cache directory (layout in DESIGN.md, "Cache"). During development, point it at
+`.cache/` in the repository, which is gitignored. Data that tests need but that
+cannot be committed (the aircraft DB slice) is rebuilt into `<cache>/fixtures/`
+from a recipe committed in `fixtures/` (see `fixtures/README.md`).
+
 ## Conventions
 
 - Branches are `pN/<topic>`, following the roadmap phases (see ROADMAP.md).
-- Default tests use checked-in fixtures only. Tests that touch the network are `#[ignore]`.
+- Default tests use checked-in fixtures only. Tests that touch the network are `#[ignore]`. Tests that need rebuilt cache fixtures skip, with a message, when those are absent.
 - `alg-core` stays UI-independent. The Tauri shell and CLI are thin layers over it.
 - Clippy warnings fail CI.
 

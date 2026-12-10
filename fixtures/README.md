@@ -28,11 +28,29 @@ bucket `7d`, including the `./traces/7d/` directory entry that marks the bucket
 start. **Header blocks are byte-exact; all member data is zeroed** (it belonged
 to other aircraft). Use it for header parsing and bucket-walk tests.
 
-## `aircraft-db/`
+## Aircraft DB slice (not committed)
 
-`aircraft-slice.csv`: 34 rows of `wiedehopf/tar1090-db` (branch `csv`,
-`aircraft.csv.gz`, fetched 2026-12-10). Semicolon-separated, no header:
+A 34-row slice of `wiedehopf/tar1090-db` (`aircraft.csv.gz`, branch `csv`) is
+used for aircraft-DB tests. tar1090-db publishes no licence, so the slice is
+**not committed**. It is rebuilt into the cache instead (see DESIGN.md,
+"Cache"):
+
+```
+cargo run -p alg-cli -- --cache-dir .cache dev aircraft-db-slice
+```
+
+This downloads the DB into `<cache>/db/` (if not already there), selects the
+rows listed in [`aircraft-db-slice.recipe.json`](aircraft-db-slice.recipe.json),
+and writes `<cache>/fixtures/aircraft-db-slice.csv` plus a provenance file
+`aircraft-db-slice.json` (source hash, rows found, any missing ICAO codes). The
+recipe records the selection rule, the exact ICAO list and the SHA-256 of the
+original download (2026-12-10). The DB is updated daily, so a later rebuild may
+differ slightly; the provenance file says whether it matched the original.
+
+CSV format: semicolon-separated, no header,
 `icao;registration;type;flags;description;year;owner/operator;`. `flags` is a
 bit string (military, interesting, PIA, LADD), with trailing zeros omitted.
-Includes the fixture aircraft, three "Miscode" rows, US and non-US entries,
-and a military-flagged row. Rows with PIA/LADD flags are excluded.
+The selection excludes rows with PIA/LADD flags.
+
+Tests that need the slice must skip, with a message saying how to build it,
+when it is absent, so that the default test suite stays offline.
