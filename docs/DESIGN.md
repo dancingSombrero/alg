@@ -1,10 +1,40 @@
 # DESIGN OUTLINE
 
 ## High-level purpose
-Allow a user to specify an aircraft tail number and individual or multiple time windows. Then for each time window:
-- pull the relevant archive data from ADSB.lol's released historical data in github
-- search for logs from that aircraft that fit within the specified time window
-- generate a graphical display of the track log which can be printed
+Allow a user to specify an aircraft (tail number or ICAO hex) and individual or multiple time windows. Then for each time window:
+- resolve the aircraft's ICAO 24-bit hex address
+- retrieve only the relevant trace data from ADSB.lol's historical releases on GitHub
+- filter the data to the time window and analyse it (legs, gaps, clipped flights)
+- generate a printable graphical track log (PDF/HTML) and a data archive (zip)
+
+
+# Source data
+
+## ADSB.lol historical archives (verified 2026-12-09)
+[ADSB.lol](https://adsb.lol) publishes its history in yearly GitHub repositories going back to 2020 (`adsblol/globe_history_2025`, `adsblol/globe_history_2026`, ...). Each repository has a `RELEASES.md` with links to every release.
+
+| Fact | Detail |
+|---|---|
+| Release granularity | One release per **UTC day** per source: `vYYYY.MM.DD-planes-readsb-{prod,staging,mlatonly}-0`. Published around 03:30–05:30 UTC the following day. |
+| Size | About **3.2 GB per day** per source, split into `.tar.aa` (exactly 2,000,000,000 bytes) and `.tar.ab`. All of 2025 is about 2.1 TiB. |
+| Container | A plain **uncompressed** tar. Member files are gzipped individually. |
+| Layout | `./heatmap/*.bin.ttf` (about 760 MB, first in the tar), `./acas/`, licence files, then `./traces/<last-2-hex>/trace_full_<icao>.json` (about 60k files, averaging about 40 KB). |
+| Ordering | Each bucket (`traces/1c/`) is **contiguous**, but neither the buckets nor the files within them are sorted. |
+| HTTP | Release assets honour **HTTP Range requests** (206). `adsb.lol/globe_history/...` is not publicly served (403). |
+| Licence | **ODbL 1.0**, which requires attribution, and share-alike for derived databases. |
+
+## Trace format
+The files follow the readsb [trace JSON](https://github.com/wiedehopf/readsb/blob/dev/README-json.md#trace-jsons) spec:
+- Header: `icao`, `r` (registration), `t` (type), `desc`, `dbFlags` (military/interesting/PIA/LADD), `timestamp` (00:00 UTC of the day).
+- Each point: `[secs_after_timestamp, lat, lon, alt_ft | "ground" | null, gs_kt, track, flags, vrate_fpm, details | null, source, geom_alt, geom_rate, ias, roll]`. The last five fields exist only in 2022 and later files.
+- Flags: `& 1` stale position, `& 2` **start of a new leg** (readsb's takeoff/landing separation), `& 4` geometric vertical rate, `& 8` geometric altitude.
+
+## Aircraft identification
+The archives are keyed by **ICAO hex**, not registration, so ALG must first resolve the user's input to a hex:
+- Primary source: [`wiedehopf/tar1090-db`](https://github.com/wiedehopf/tar1090-db), branch `csv`, file `aircraft.csv.gz` (about 9 MB, updated daily). It is cached locally and refreshed periodically.
+- US N-numbers are converted to hex **algorithmically** (A00001–ADF7C7), with no database needed.
+- The user may enter an ICAO hex directly. This overrides the lookup.
+- Registrations get re-assigned over time, so the trace's `r` field is checked against the input, and a mismatch raises a warning.
 
 
 # Design considerations
@@ -12,9 +42,18 @@ Allow a user to specify an aircraft tail number and individual or multiple time 
 ## User Interaction
 
 ### Data Input
-Users must specify an aircraft tail number and at least one time window. Time windows are expressed in dates and times, and the time zone for each bound of the window must be specified.
-Since ADS-B data is (likely) stored in Zulu, the window bounds will likely have to be converted, and it is very possible the window spreads across two days.
+Users specify an aircraft and at least one time window. The aircraft field accepts a tail number or a 6-character ICAO hex. Once the input resolves, the hex, type and description are shown next to the field as the first validation signal.
+
+Time windows are local dates and times with an **IANA time zone** (e.g. `America/New_York`) for each bound. The end-bound zone defaults to the start-bound zone. ADS-B data is stored in UTC, so the bounds are converted to UTC. A window maps to the set of UTC days it touches, and each day is retrieved only once even when several windows share it.
+
 The user should be able to enter the time windows row-by-row, with an overall left-to-right workflow.
+
+Validation:
+- end must be after start
+- maximum window length is 72 h
+- a non-existent local time (DST gap) is rejected, and an ambiguous one (DST overlap) asks which instance is meant
+- a window ending within the last ~30 h is warned as "data may not be published yet"
+- a window before the first available archive is rejected as "no archive"
 
 Example UI layout, preamble:
   (In drawing the UI, to preserve space, refer to the following legend      )
@@ -30,7 +69,7 @@ Example UI Layout:
 | ADS-B Log Generator                                                            |
 | _Generate presentable flight track logs_                                       |
 +--------------------------------------------------------------------------------+
-|  Tail Number: [ entry ]                             [GENERATE]                 |
+|  Tail Number / ICAO hex: [ entry ]  (A1B2C3 · C172 · CESSNA 172S)  [GENERATE]  |
 +--------------------------------------------------------------------------------+
 | Time Windows                                                           $PI $AI |
 | $TC $DTS [Timezone $DD] --> $DTS [Timezone $DD] [    Progress Bar    ] $PI $AI |
@@ -43,66 +82,122 @@ Example UI Layout:
 +--------------------------------------------------------------------------------+
 
 Behavior:
-- "Generate" button is greyed out until the user specifies a tail number and at least one time window
+- "Generate" button is greyed out until the user specifies a valid aircraft and at least one valid time window
 - Progress bar, Page Icon, and Archive Icon are greyed out until the user clicks "Generate."
 - Page Icon and Archive icon remain greyed out if the data could not be found.
 - Page Icon and Archive icon illuminate if the data could be retrieved, whether there were warnings or not.
 - Repeated presses of "Generate" will take no further actions on successfully completed entries.
 - Adding rows after having pressed "Generate" is OK, and pressing "Generate" again thereafter will pull data and generate track logs for only the new time windows.
-- Top Page Icon and Archive Icon buttons will generate combined track logs and archives, respectively, for all time windows for which the generate action was successful.
+- Top Page Icon and Archive Icon buttons will generate combined track logs and archives, respectively, for all time windows for which the generate action was successful (see Data Output).
 
 ### Progress
-The user should know the progress of the search for matching data, whether the data is unavailable (no data for tail number in the specified window), whether the data is incomplete (e.g. continuous data just outside the window hints that the specified window is too short; or excessively large gaps during the window are flagged as potentially being unrelated flights), and when the data collection is complete.
-What shoes is a progress bar. 
-- Bar is grey while filling up
-- Full bar in green means no problems retrieving the data
-- Full bar in red means no data available for that time period
-- Full bar in amber means the data is incomplete or otherwise has a problem.
-The user can hover their mouse over the progress bar to reveal a tooltip-style popup with details (success, fail, or warnings as described above).
+The user should know the progress of the search, whether the data is unavailable, whether it is incomplete, and when collection is complete. Each row shows a progress bar with a stage label (resolving → indexing day N/M → fetching → analysing) and a final colour:
+- **Grey** while filling up
+- **Green**: data retrieved with no problems
+- **Amber**: data retrieved with warnings (see below)
+- **Red**: no data. There is no trace for the hex on any covered day, or the trace has no points inside the window.
+- **Error** (grey bar with an error icon): retrieval failed, for example a network failure, a missing release or throttling. This is kept distinct from "no data".
 
+Amber warning rules:
+- the aircraft is airborne (not `ground`, no leg boundary) within 10 min of either window bound, so the window probably clips a flight
+- an in-window gap of more than 10 min while airborne, which may mean unrelated flights or lost coverage
+- the input registration does not match the trace's `r`
+- prod and staging disagree significantly
+- the fallback full download was used
+
+The user can hover over the progress bar to reveal a tooltip with details (success, failure, or the list of warnings).
 
 ### Data Output
-The user should be able to press the "Paper" icon to generate the presentable output.
-The output should be a one-page document that looks something like this:
+
+#### Track log report
+Pressing a row's Page icon generates a one-page document (PDF or HTML):
 
 +--------------------------------------------------------------------------------+
-| <TAIL_NO>                                                                      |
-| <START DATE + TIME + ZONE> - <END DATE + TIME + ZONE>                          |
-| ADS-B Track log, generated 02/20/2026 20:59 EST                                |
+| <TAIL_NO> (<ICAO HEX>) · <TYPE> <DESC>                                         |
+| <START DATE + TIME + ZONE> - <END DATE + TIME + ZONE>  (<UTC equivalents>)     |
+| ADS-B Track log, generated 2026-02-20 20:59 EST                                |
 +--------------------------------------------------------------------------------+
 |                                                                                |
-|                         Map view of track log                                  |
+|                  Map view of track log (legs labelled)                         |
 |                                                                                |
 +--------------------------------------------------------------------------------+
 |                                                                                |
-|                        Altitude + Airspeed Profile                             |
+|        Altitude + Airspeed Profile (shared time axis with the map)             |
 |                                                                                |
 +--------------------------------------------------------------------------------+
 | Data sources                                                                   |
-|  <Links to associated release files used to generate this track log>           |
+|  <Release asset URLs used, with SHA-256 of each extracted trace>               |
+|  Contains data from adsb.lol, made available under ODbL 1.0.                   |
 | Relevant dataset can be furnished upon request.                                |
 +--------------------------------------------------------------------------------+
 
-As for the archive output, it should contain the filtered data used to create the track log, in the selected archive format.
+Details:
+- Timestamps use ISO-8601 dates.
+- Legs are split and labelled using readsb's leg flag (`flags & 2`).
+- The profile plots barometric altitude (geometric altitude dotted, where present) and ground speed (IAS where present). Its time ticks and colour scale match the map.
+- `dbFlags` (military/interesting/PIA/LADD) appear in the report metadata, for information only.
+
+#### Combined report
+The top-row Page icon produces a multi-page PDF:
+1. **A summary page**: a table with one row per successful window. Columns: window (local and UTC), legs found, first and last position (nearest airport if available), airborne duration, max altitude, status and warnings, and the page number of that window's report.
+2. **The following pages**: one individual track log report per window, in window order.
+
+A map-overlay summary of all windows is not adopted because of clutter risk. It may be revisited later with a mockup.
+
+#### Data archive
+The Archive icon produces a zip containing:
+- the raw `trace_full_<hex>.json` for each UTC day used, unaltered (the exact published bytes)
+- the window-filtered points as **CSV**, **GeoJSON**, **KML** and **GPX**
+- `manifest.json`: aircraft, window, sources (asset URLs, SHA-256 hashes), warnings and tool version
+- `LICENSE-ODbL.txt`, because ODbL share-alike applies to the filtered extract
+
+The combined archive puts each window's files in its own folder, with a top-level manifest.
+
+### CLI
+The core is also exposed as a command-line tool for headless and batch use, and for testing, e.g.:
+`alg fetch --reg N12345 --from "2026-02-20 14:00" --to "2026-02-20 18:00" --tz America/New_York --out ./out`
 
 ## Code
 
 ### Language and architecture
-TBD. Open to Rust to run as desktop application, or to node.js/React/Typescript/ with Python or other backend, or other better options.
+**Tauri 2** desktop application with a **Rust** core and a **React + TypeScript** UI.
 
-### Archival data retrieval
-[ADSB.lol](https://adsb.lol) serves live and historical ADS-B data. The historical data is released in github repositories sorted by year, going back to 2020:
-- https://github.com/adsblol/globe_history_2026
-- https://github.com/adsblol/globe_history_2025
-... etc.
+```
+alg/
+  crates/alg-core/   Rust library: aircraft DB, release resolution, range/tar probing,
+                     trace parsing, window filtering, leg/gap analysis, archive export
+  crates/alg-cli/    Thin CLI over alg-core
+  app/src-tauri/     Tauri shell: commands + progress events -> UI
+  app/ui/            React + TypeScript: input form, progress, report view
+```
 
-The RELEASES.md in each repository has quick links to the production and staging package releases.
-The README.md also contains generic instructions for how to concatenate and extract the data.
-Pretty sure the data is formatted as JSON per this spec (see https://github.com/wiedehopf/readsb/blob/dev/README-json.md#trace-jsons), but have not confirmed.
+- Rust handles the streaming HTTP Range, gzip and tar work, and keeps the installer small (it uses the system webview, not a bundled Chromium).
+- `alg-core` is UI-independent and fully testable through `alg-cli` before the GUI exists.
+- The report is an HTML page rendered in the webview:
+  - map: MapLibre GL or Leaflet with OSM raster tiles and attribution
+  - profile chart: uPlot or Observable Plot
+  - PDF export: WebView2 `PrintToPdf` on Windows, the system print dialog elsewhere
+  - HTML export: the same page saved standalone
 
-An initial pass at the time windows should determine the required archives to download.
+### Archival data retrieval: partial range retrieval
+Retrieval never downloads a whole day's archive in the normal case:
+1. Determine the UTC days covered by all windows, and the release for each day. Use the **larger** of prod and staging (the upstream advice). An optional merge mode combines prod + staging (+ mlatonly), deduplicating points by timestamp.
+2. Treat `.tar.aa` + `.tar.ab` as one virtual file (offsets continue across the split).
+3. **Probe** the trace region with small Range requests (~128 KB). Look for 512-byte-aligned tar headers (`ustar` magic and a valid checksum). Each hit identifies the bucket at that offset.
+4. Bisect between probes to find the start and end of the target bucket (`hex[-2:]`), about 1/256 of the trace region (~10 MB).
+5. Fetch that range, walk its headers, and extract `trace_full_<hex>.json`.
+6. Cache the **per-day bucket map** so later lookups on that day need a single range request.
 
-### Archival Data storage
-These archives are massive, so as nice as it would be to cache them for quick retrieval later, this will quickly become unsustainable. Realistically, the application should allow the user to see how much cache storage is being used, available space, determine retention limits before deleting cached data (either size or time-based), and give the option to clear the cache or delete certain parts of the cache (based on historical time bounds, e.g. delete all cache files for the window 2021 - 2023).
+Prototype (2026-12-09): 40/40 evenly spaced probes found a bucket header, at about 0.19 s per probe sequentially. Expected cost is about 10–15 MB and under 30 s per aircraft-day, against 3.2 GB.
 
-Another option would be, instead of caching the data as json, save room by caching it in a binary format, or storing it in a database.
+Etiquette and robustness:
+- Concurrency is capped at 4–8 requests. Back off on 429/403, and use an honest User-Agent.
+- **Fallback:** if probing fails (for example the layout changed), stream the full day archive, extract only the matching member, and never write the full archive to disk. Report this as an amber warning.
+
+### Cache
+Because only small pieces are retrieved, the cache is MB-scale plain files (no database):
+- `index/<date>-<source>.json`: per-day bucket offset map
+- `traces/<date>/<hex>.json.gz`: extracted raw members, byte-for-byte as published
+- `db/aircraft.csv.gz`: the aircraft database, plus its refresh timestamp
+
+Full day archives are never kept. A settings panel shows cache usage and available space, configures size- or age-based retention, and offers clearing all of it or a historical date range (e.g. delete everything for 2021–2023).
