@@ -1,2 +1,4 @@
-# Fixtures must stay byte-exact (hashes are recorded).
-fixtures/** binary
+# Fixture data must stay byte-exact (hashes are recorded).
+fixtures/**/*.gz binary
+fixtures/**/*.bin binary
+fixtures/**/*.csv -text -diff
