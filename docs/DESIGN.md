@@ -181,7 +181,7 @@ alg/
 
 ### Archival data retrieval: partial range retrieval
 Retrieval never downloads a whole day's archive in the normal case:
-1. Determine the UTC days covered by all windows, and the release for each day. Use the **larger** of prod and staging (the upstream advice). An optional merge mode combines prod + staging (+ mlatonly), deduplicating points by timestamp.
+1. Determine the UTC days covered by all windows, and the release for each day. Releases are found from each year repository's `RELEASES.md` (~150 KB, every release with its size, fetched once and cached), not the GitHub API, whose unauthenticated limit is 60 requests an hour. Near New Year, the neighbouring year's repository is checked too. Use the **larger** of prod and staging (the upstream advice). An optional merge mode combines prod + staging (+ mlatonly), deduplicating points by timestamp.
 2. Treat `.tar.aa` + `.tar.ab` as one virtual file (offsets continue across the split).
 3. **Probe** the whole archive at an even stride (below the smallest bucket size, ~8 MB) with small Range requests (16–64 KB). Look for 512-byte-aligned tar headers (`ustar` magic and a valid checksum). Each hit identifies the bucket at that offset. A probe that lands inside a large trace member sees no header: when it sits next to a trace hit, it is re-probed, reading further (doubling) until a header turns up. Misses inside the heatmap region are left alone.
 4. Bisect between probes to find the start and end of the target bucket (`hex[-2:]`), about 1/256 of the trace region (~8–9 MB). Bisection probes always extend, so that "no header" is never read as "another bucket".
