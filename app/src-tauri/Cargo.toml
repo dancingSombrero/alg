@@ -3,6 +3,7 @@ name = "alg-app"
 description = "ADS-B Log Generator desktop app (Tauri shell)"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 
