@@ -12,7 +12,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 [dependencies]
 alg-core.workspace = true
-tauri = { version = "2.11.6", features = [] }
+# Keep on the same minor as @tauri-apps/api in app/package.json (Tauri enforces it).
+tauri = { version = "~2.11.6", features = [] }
 
 [lints]
 workspace = true
