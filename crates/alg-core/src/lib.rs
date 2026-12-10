@@ -3,7 +3,9 @@
 //! The core is UI-independent: the CLI (`alg-cli`) and the Tauri shell
 //! (`app/src-tauri`) are thin layers over it. See `docs/DESIGN.md`.
 
+pub mod aircraft;
 pub mod cache;
+pub mod http;
 pub mod trace;
 
 /// Version of the core library, recorded in archive manifests.
@@ -20,6 +22,12 @@ pub enum Error {
     Trace(String),
     #[error("cache: {0}")]
     Cache(String),
+    #[error("aircraft database: {0}")]
+    AircraftDb(String),
+    #[error(transparent)]
+    Resolve(#[from] aircraft::ResolveError),
+    #[error("network: {0}")]
+    Network(#[from] reqwest::Error),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
