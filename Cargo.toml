@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
-members = ["crates/alg-core", "crates/alg-cli"]
-default-members = ["crates/alg-core", "crates/alg-cli"]
+members = ["crates/alg-core", "crates/alg-cli", "app/src-tauri"]
+default-members = ["crates/alg-core", "crates/alg-cli", "app/src-tauri"]
 
 [workspace.package]
 version = "0.1.0"

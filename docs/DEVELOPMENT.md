@@ -1,0 +1,46 @@
+# Development guide
+
+## Prerequisites
+
+- **Rust** stable (with `rustfmt` and `clippy`), edition 2024. Install with [rustup](https://rustup.rs).
+- **Node.js** LTS with npm.
+- **Tauri system dependencies**, see [tauri.app/start/prerequisites](https://tauri.app/start/prerequisites/):
+  - Windows: Microsoft C++ Build Tools and WebView2 (preinstalled on Windows 11).
+  - macOS: Xcode Command Line Tools.
+  - Linux: `libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf` (Debian/Ubuntu names).
+
+Once, after cloning: `cd app && npm ci`.
+
+## Commands
+
+Run Rust commands from the repository root and npm commands from `app/`.
+
+| Task | Command |
+|---|---|
+| All checks (what CI runs) | `scripts/check.ps1` or `scripts/check.sh` |
+| Build CLI + app bundle | `scripts/build.ps1` or `scripts/build.sh` |
+| Clean build outputs | `scripts/clean.ps1 [-All]` or `scripts/clean.sh [--all]` |
+| Run the desktop app (dev, hot reload) | `cd app && npm run tauri dev` |
+| Run the CLI | `cargo run -p alg-cli -- <args>`, e.g. `cargo run -p alg-cli -- inspect trace.json` |
+| Rust tests | `cargo test --workspace` |
+| One Rust test | `cargo test -p alg-core trace::tests::parses_gzipped` |
+| Network tests (opt-in) | `cargo test --workspace -- --ignored` |
+| UI tests | `cd app && npm test` |
+| One UI test | `cd app && npx vitest run -t "renders the header"` |
+| Rust lint / format | `cargo clippy --workspace --all-targets -- -D warnings` / `cargo fmt --all` |
+| UI lint / format / types | `npm run lint` / `npm run format` / `npm run typecheck` |
+
+A plain `cargo build` or `cargo test` without `--workspace` covers only `alg-core` and
+`alg-cli` (the workspace `default-members`), which skips compiling Tauri.
+
+## Conventions
+
+- Branches are `pN/<topic>`, following the roadmap phases (see ROADMAP.md).
+- Default tests use checked-in fixtures only. Tests that touch the network are `#[ignore]`.
+- `alg-core` stays UI-independent. The Tauri shell and CLI are thin layers over it.
+- Clippy warnings fail CI.
+
+## CI
+
+`.github/workflows/ci.yml` runs lint (rustfmt, clippy, eslint, prettier, tsc) on Linux, and
+tests plus an app build on Windows, macOS and Linux.
