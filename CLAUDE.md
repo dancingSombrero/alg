@@ -30,4 +30,5 @@ The design and phased plan are in `docs/DESIGN.md` and `docs/ROADMAP.md`. Read t
 ## Conventions
 
 - Branches are named `pN/<topic>`, and the work follows the roadmap phases.
+- Never start work on a phase until every preceding phase is complete: its exit criteria in `docs/ROADMAP.md` are met and its branches are merged into main. This holds even when asked to begin a later phase. Instead, point out which earlier phase is unfinished and ask before going on.
 - Default tests use checked-in fixtures; anything hitting the network is opt-in.
