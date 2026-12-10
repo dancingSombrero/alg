@@ -214,9 +214,33 @@ Etiquette and robustness:
 - **Fallback:** if probing fails (for example the layout changed), stream the full day archive, extract only the matching member, and never write the full archive to disk. Report this as an amber warning.
 
 ### Cache
-Because only small pieces are retrieved, the cache is MB-scale plain files (no database):
-- `index/<date>-<source>.json`: per-day bucket offset map
-- `traces/<date>/<hex>.json.gz`: extracted raw members, byte-for-byte as published
-- `db/aircraft.csv.gz`: the aircraft database, plus its refresh timestamp
+Because only small pieces are retrieved, the cache is MB-scale plain files (no database). It is shared by the CLI and the app, and it is never part of the repository.
 
-Full day archives are never kept. A settings panel shows cache usage and available space, configures size- or age-based retention, and offers clearing all of it or a historical date range (e.g. delete everything for 2021–2023).
+**Location.** The first that applies:
+1. `--cache-dir <path>` (CLI), or the path set in the app's settings panel
+2. the `ALG_CACHE_DIR` environment variable
+3. the OS cache directory: `%LOCALAPPDATA%\alg` (Windows), `~/Library/Caches/alg` (macOS), `$XDG_CACHE_HOME/alg` or `~/.cache/alg` (Linux)
+
+For development, `scripts/dev-env.{ps1,sh}` points `ALG_CACHE_DIR` at `.cache/` in the repository, which is gitignored.
+
+**Layout** (layout version 1):
+```
+<root>/
+  CACHEDIR.TAG                            marks the folder as a cache, so backup tools skip it
+  cache.json                              {"layout": 1}, checked on open
+  db/aircraft.csv.gz                      tar1090-db aircraft database, as downloaded
+  db/aircraft.json                        source URL, fetched-at, SHA-256, ETag / Last-Modified
+  index/<YYYY-MM-DD>/<release-tag>.json   per-day bucket offset map, one per release
+  traces/<YYYY-MM-DD>/<release-tag>/<icao>.json.gz
+                                          extracted raw members, byte-for-byte as published
+  fixtures/                               development-only data rebuilt from committed recipes
+                                          (e.g. aircraft-db-slice.csv); never used by the app
+```
+
+Rules:
+- Keys use the full release tag (`v2026.12.08-planes-readsb-prod-0`), because prod/staging/mlatonly and `-0`/`-1` are different data.
+- The UTC day is the top level under `index/` and `traces/`, so clearing a date range removes whole day directories.
+- Writes are atomic (write to a temporary file in the same directory, then rename), so an interrupted run never leaves a half-written entry.
+- A layout version the code does not know is refused, not overwritten.
+
+Full day archives are never kept. A settings panel shows cache usage and available space, configures size- or age-based retention, and offers clearing all of it or a historical date range (e.g. delete everything for 2023–2024). Retention never touches `fixtures/`.

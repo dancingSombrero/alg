@@ -3,6 +3,7 @@
 //! The core is UI-independent: the CLI (`alg-cli`) and the Tauri shell
 //! (`app/src-tauri`) are thin layers over it. See `docs/DESIGN.md`.
 
+pub mod cache;
 pub mod trace;
 
 /// Version of the core library, recorded in archive manifests.
@@ -17,6 +18,8 @@ pub enum Error {
     Json(#[from] serde_json::Error),
     #[error("malformed trace: {0}")]
     Trace(String),
+    #[error("cache: {0}")]
+    Cache(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

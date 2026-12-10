@@ -21,7 +21,22 @@ docs/              design, roadmap, development guide
 
 Prerequisites, commands and conventions are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
-## Data licence
+## Licence
 
-Trace data comes from adsb.lol and is made available under the
-[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+The code is licensed under either of
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+- MIT License ([LICENSE-MIT](LICENSE-MIT))
+
+at your option.
+
+Unless you explicitly state otherwise, any contribution intentionally submitted
+for inclusion in this project by you, as defined in the Apache-2.0 licence,
+shall be dual-licensed as above, without any additional terms or conditions.
+
+### Data
+
+Trace data (including the files in `fixtures/traces` and `fixtures/tar`) comes
+from adsb.lol and is made available under the
+[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). It is not covered
+by the code licence above. Archives that ALG exports carry the ODbL as well.

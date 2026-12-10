@@ -18,3 +18,6 @@ Thumbs.db
 
 # Local Claude settings
 .claude/settings.local.json
+
+# ALG cache (dev runs point ALG_CACHE_DIR here; see docs/DESIGN.md "Cache")
+/.cache/
