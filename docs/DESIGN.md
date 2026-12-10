@@ -18,7 +18,7 @@ Allow a user to specify an aircraft (tail number or ICAO hex) and individual or 
 | Release granularity | One release per **UTC day** per source: `vYYYY.MM.DD-planes-readsb-{prod,staging,mlatonly}-0`. Published around 03:30–05:30 UTC the following day. |
 | Size | About **3.2 GB per day** per source, split into `.tar.aa` (exactly 2,000,000,000 bytes) and `.tar.ab`. All of 2025 is about 2.1 TiB. |
 | Container | A plain **uncompressed** tar. Member files are gzipped individually. |
-| Layout | `./heatmap/*.bin.ttf` (about 760 MB, first in the tar), `./acas/`, licence files, then `./traces/<last-2-hex>/trace_full_<icao>.json` (about 60k files, averaging about 40 KB). |
+| Layout | `./heatmap/*.bin.ttf` (about 760 MB), `./acas/`, licence files and `./traces/<last-2-hex>/trace_full_<icao>.json` (about 60k files, averaging about 40 KB, some over 1 MB). **The order of these regions varies by day** (2026-12-08: heatmap first; 2026-12-01: traces first, heatmap last), so nothing may assume it. |
 | Ordering | Each bucket (`traces/1c/`) is **contiguous**, but neither the buckets nor the files within them are sorted. |
 | HTTP | Release assets honour **HTTP Range requests** (206). `adsb.lol/globe_history/...` is not publicly served (403). |
 | Licence | **ODbL 1.0**, which requires attribution, and share-alike for derived databases. |
@@ -183,12 +183,28 @@ alg/
 Retrieval never downloads a whole day's archive in the normal case:
 1. Determine the UTC days covered by all windows, and the release for each day. Use the **larger** of prod and staging (the upstream advice). An optional merge mode combines prod + staging (+ mlatonly), deduplicating points by timestamp.
 2. Treat `.tar.aa` + `.tar.ab` as one virtual file (offsets continue across the split).
-3. **Probe** the trace region with small Range requests (~128 KB). Look for 512-byte-aligned tar headers (`ustar` magic and a valid checksum). Each hit identifies the bucket at that offset.
-4. Bisect between probes to find the start and end of the target bucket (`hex[-2:]`), about 1/256 of the trace region (~10 MB).
-5. Fetch that range, walk its headers, and extract `trace_full_<hex>.json`.
+3. **Probe** the whole archive at an even stride (below the smallest bucket size, ~8 MB) with small Range requests (16–64 KB). Look for 512-byte-aligned tar headers (`ustar` magic and a valid checksum). Each hit identifies the bucket at that offset. A probe that lands inside a large trace member sees no header: when it sits next to a trace hit, it is re-probed, reading further (doubling) until a header turns up. Misses inside the heatmap region are left alone.
+4. Bisect between probes to find the start and end of the target bucket (`hex[-2:]`), about 1/256 of the trace region (~8–9 MB). Bisection probes always extend, so that "no header" is never read as "another bucket".
+5. Fetch that range, walk its headers, and extract `trace_full_<hex>.json`. Walking the headers is authoritative: it continues past the fetched range (on-demand reads) until it leaves the bucket, since the last member's data, or the bucket itself, may overrun the bisected bounds.
 6. Cache the **per-day bucket map** so later lookups on that day need a single range request.
 
-Prototype (2026-12-09): 40/40 evenly spaced probes found a bucket header, at about 0.19 s per probe sequentially. Expected cost is about 10–15 MB and under 30 s per aircraft-day, against 3.2 GB.
+Prototype (2026-12-09): 40/40 evenly spaced probes found a bucket header, at about 0.19 s per probe sequentially.
+
+#### P0 spike results (2026-12-10)
+Code: `spike/p0-retrieval` (throwaway). Target: N3731T → `a4417d` (B738), prod releases, 8 concurrent requests, from a home connection.
+
+| Day | Archive | Probes (coarse + retries + bisect) | Buckets seen | Bucket size / members | Transferred | Time | Trace |
+|---|---|---|---|---|---|---|---|
+| 2026-12-08 | 3.61 GB | 431 + 60 + 14 (64 KB) | 255/256 | 8.7 MB / 265 | 50.5 MB | 5.2 s | 121,164 gz bytes, 4,554 points, 3 leg starts |
+| 2026-12-01 | 3.52 GB | 420 + 67 + 14 (64 KB) | 255/256 | 8.4 MB / 246 | 50.9 MB | 4.7 s | 98,452 gz bytes, 4,179 points, 2 leg starts |
+| 2026-12-08 | 3.61 GB | 431 + 116 + 18 (16 KB) | 192/256 | 8.6 MB / 265 | 27.3 MB | 5.9 s | same |
+
+- **Cost split.** A cold aircraft-day is the coarse pass (the per-day index, 18–40 MB depending on probe size) plus one bucket fetch (~8.5 MB). With the index cached, a further aircraft on that day costs one ~8.5 MB range request. Against 3.5 GB that is roughly 1/70 cold and 1/400 warm. The earlier 10–15 MB estimate holds only for the warm case.
+- **Stride.** Must stay below the smallest bucket. 16 MB missed most buckets, the target included. 8 MB saw 255/256.
+- **Probe size.** 16 KB probes halve the bytes but miss more headers, so more buckets need bisection or retries. Choosing the probe size for the real index is a P2 tuning item.
+- **Bugs the spike caught.** Treating a header-less probe as "another bucket" truncated the bisection, and the first run wrongly reported "no trace". Walking the headers past the fetched range would also have recovered it. Both rules are now in steps 3–5.
+- **Throughput.** Concurrency 4 vs 8: 7.2 s vs 5.2 s. No 429/403 seen. The `github.com` release URL 302-redirects to a signed asset-storage URL, which honours Range. It is resolved once per part per run, and P2 must re-resolve on expiry.
+- **N-number → hex.** Checked against every US registration in the fetched buckets: 251/251 matched (124 on 12-08, 127 on 12-01).
 
 Etiquette and robustness:
 - Concurrency is capped at 4–8 requests. Back off on 429/403, and use an honest User-Agent.
