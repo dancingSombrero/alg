@@ -36,6 +36,15 @@ The archives are keyed by **ICAO hex**, not registration, so ALG must first reso
 - The user may enter an ICAO hex directly. This overrides the lookup.
 - Registrations get re-assigned over time, so the trace's `r` field is checked against the input, and a mismatch raises a warning.
 
+Implementation (`alg_core::aircraft`, P2 `p2/aircraft`):
+- **Input.** Free-form input that is exactly 6 hex digits, optionally prefixed with `~`, is a hex; anything else is a registration. The CLI's `--hex`/`--reg` force the kind. `~` marks readsb's non-ICAO addresses (TIS-B and similar); they key archive files as `trace_full_~<hex>.json` and are never in the aircraft DB.
+- **Order.** Hex input is taken as given (the DB row, if any, is attached for display). A valid N-number is converted algorithmically, so US aircraft resolve offline. Any other registration (including a malformed N-number) is looked up in the DB. A registration matching several DB rows is an error that lists the candidate hexes and asks for the hex; ALG never guesses.
+- **Matching.** Registrations compare case-insensitively with hyphens and spaces removed (`GTUKT` finds `G-TUKT`). If some rows match the input exactly (case aside), only those count.
+- **DB refresh.** The cached copy is used for 24 h after it was last *checked*. Then a conditional GET (`If-None-Match`, `If-Modified-Since`) revalidates it; a `304` only moves the check time. `db/aircraft.json` therefore records `checked_at_unix` beside `fetched_at_unix` (when the bytes were downloaded). If revalidation fails and a copy exists, the stale copy is used and the failure is reported; only "no copy at all" is an error, and even then N-numbers and hex input still resolve. Metadata whose recorded size does not match the file (an interrupted write) is ignored, forcing a fresh download. Responses are not transparently decompressed, so the file is byte-for-byte as published.
+- **In memory.** The decompressed DB (~650k rows) is kept as one string with sorted hex and registration-hash indexes, not one allocation per row. Loading takes ~0.9 s in a release build, so the app loads it once and keeps it.
+- **Mismatch check.** The expected registration is the user's input, or the DB's registration when the user entered a hex. A different `r` in the trace is the amber "registration mismatch" warning, worded by where the expectation came from. A trace without `r` is not a warning (many lack it), and a hex with no DB row has nothing to check.
+- **CLI.** `alg resolve <aircraft> [--hex|--reg] [--offline]` and `alg db update [--force]`.
+
 
 # Design considerations
 
@@ -229,7 +238,8 @@ For development, `scripts/dev-env.{ps1,sh}` points `ALG_CACHE_DIR` at `.cache/` 
   CACHEDIR.TAG                            marks the folder as a cache, so backup tools skip it
   cache.json                              {"layout": 1}, checked on open
   db/aircraft.csv.gz                      tar1090-db aircraft database, as downloaded
-  db/aircraft.json                        source URL, fetched-at, SHA-256, ETag / Last-Modified
+  db/aircraft.json                        source URL, fetched-at, checked-at, SHA-256, size,
+                                          ETag / Last-Modified
   index/<YYYY-MM-DD>/<release-tag>.json   per-day bucket offset map, one per release
   traces/<YYYY-MM-DD>/<release-tag>/<icao>.json.gz
                                           extracted raw members, byte-for-byte as published

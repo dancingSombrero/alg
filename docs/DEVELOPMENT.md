@@ -29,6 +29,8 @@ Run Rust commands from the repository root and npm commands from `app/`.
 | One UI test | `cd app && npx vitest run -t "renders the header"` |
 | Use the repo-local cache (`.cache/`) | `. scripts/dev-env.ps1` or `. scripts/dev-env.sh` (sets `ALG_CACHE_DIR`) |
 | Show the cache root | `cargo run -p alg-cli -- cache path` |
+| Resolve an aircraft to its hex | `cargo run -p alg-cli -- resolve N3731T` (`--offline` uses the cached DB only) |
+| Download / revalidate the aircraft DB | `cargo run -p alg-cli -- db update [--force]` |
 | Rebuild the aircraft DB test slice | `cargo run -p alg-cli -- --cache-dir .cache dev aircraft-db-slice` |
 | Rust lint / format | `cargo clippy --workspace --all-targets -- -D warnings` / `cargo fmt --all` |
 | UI lint / format / types | `npm run lint` / `npm run format` / `npm run typecheck` |
