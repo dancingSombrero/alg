@@ -1,0 +1,19 @@
+[package]
+name = "alg-cli"
+description = "Command-line interface for the ADS-B Log Generator"
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "alg"
+path = "src/main.rs"
+
+[dependencies]
+alg-core.workspace = true
+anyhow = "1.0.105"
+clap = { version = "4.6.10", features = ["derive"] }
+
+[lints]
+workspace = true

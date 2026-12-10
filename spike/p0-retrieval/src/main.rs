@@ -102,12 +102,16 @@ impl Remote {
         );
         let mut parts = Vec::new();
         let mut start = 0;
-        for suffix in ["aa", "ab", "ac"] {
-            let url = format!("{base}.tar.{suffix}");
+        // 2023 releases are one plain .tar; later ones are split .tar.aa, .tar.ab, ...
+        for suffix in ["", ".aa", ".ab", ".ac"] {
+            let url = format!("{base}.tar{suffix}");
             // Resolve the redirect once to the asset-storage URL, which honours Range.
             let resp = agent.head(&url).call()?;
             let status = resp.status().as_u16();
             if status == 404 {
+                if suffix.is_empty() {
+                    continue;
+                }
                 break;
             }
             let loc = resp
@@ -123,6 +127,9 @@ impl Remote {
                 start,
             });
             start += size;
+            if suffix.is_empty() {
+                break;
+            }
         }
         if parts.is_empty() {
             bail!("release {release} not found");
@@ -422,6 +429,7 @@ struct Args {
     probe_kb: u64,
     threads: usize,
     out: Option<String>,
+    tag: Option<String>,
 }
 
 fn parse_args() -> Result<Args> {
@@ -434,6 +442,7 @@ fn parse_args() -> Result<Args> {
         probe_kb: 64,
         threads: 8,
         out: None,
+        tag: None,
     };
     let mut pos = Vec::new();
     while let Some(arg) = it.next() {
@@ -444,6 +453,7 @@ fn parse_args() -> Result<Args> {
             "--probe-kb" => a.probe_kb = val()?.parse()?,
             "--threads" => a.threads = val()?.parse()?,
             "--out" => a.out = Some(val()?),
+            "--tag" => a.tag = Some(val()?),
             _ => pos.push(arg),
         }
     }
@@ -469,7 +479,10 @@ fn main() -> Result<()> {
     let args = parse_args()?;
     let hex = resolve_hex(&args.aircraft)?;
     let target = hex[4..].to_owned();
-    let release = format!("v{}-planes-readsb-{}-0", args.date, args.source);
+    let release = args
+        .tag
+        .clone()
+        .unwrap_or_else(|| format!("v{}-planes-readsb-{}-0", args.date, args.source));
     let year = &args.date[..4];
     println!(
         "aircraft {} -> hex {hex}, bucket traces/{target}/",

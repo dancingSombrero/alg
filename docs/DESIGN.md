@@ -11,12 +11,12 @@ Allow a user to specify an aircraft (tail number or ICAO hex) and individual or 
 # Source data
 
 ## ADSB.lol historical archives (verified 2026-12-09)
-[ADSB.lol](https://adsb.lol) publishes its history in yearly GitHub repositories going back to 2020 (`adsblol/globe_history_2025`, `adsblol/globe_history_2026`, ...). Each repository has a `RELEASES.md` with links to every release.
+[ADSB.lol](https://adsb.lol) publishes its history in yearly GitHub repositories `adsblol/globe_history_2023` … `_2026`. **The first release is 2023-02-16**; there are no 2020–2022 repositories. A year's repository can start a few days early (`globe_history_2024` begins with 2023-12-28, `_2025` with 2024-12-29), so near New Year a day may be in either repository. Each repository has a `RELEASES.md` with links to every release.
 
 | Fact | Detail |
 |---|---|
-| Release granularity | One release per **UTC day** per source: `vYYYY.MM.DD-planes-readsb-{prod,staging,mlatonly}-0`. Published around 03:30–05:30 UTC the following day. |
-| Size | About **3.2 GB per day** per source, split into `.tar.aa` (exactly 2,000,000,000 bytes) and `.tar.ab`. All of 2025 is about 2.1 TiB. |
+| Release granularity | One release per **UTC day** per source: `vYYYY.MM.DD-planes-readsb-{prod,staging,mlatonly}-N`. Published around 03:30–05:30 UTC the following day. `N` is usually `0`. In 2023, 233 releases also have a `-1` (prod and test), close to `-0` in size. 2023 also has a `test` source. |
+| Size | About **3.5 GB per day** per source in late 2026, split into `.tar.aa` (exactly 2,000,000,000 bytes) and `.tar.ab`. 2023 releases are **one unsplit `.tar`** (e.g. 1.86 GB on 2023-09-15). All of 2025 is about 2.1 TiB. |
 | Container | A plain **uncompressed** tar. Member files are gzipped individually. |
 | Layout | `./heatmap/*.bin.ttf` (about 760 MB), `./acas/`, licence files and `./traces/<last-2-hex>/trace_full_<icao>.json` (about 60k files, averaging about 40 KB, some over 1 MB). **The order of these regions varies by day** (2026-12-08: heatmap first; 2026-12-01: traces first, heatmap last), so nothing may assume it. |
 | Ordering | Each bucket (`traces/1c/`) is **contiguous**, but neither the buckets nor the files within them are sorted. |
@@ -99,7 +99,7 @@ The user should know the progress of the search, whether the data is unavailable
 - **Error** (grey bar with an error icon): retrieval failed, for example a network failure, a missing release or throttling. This is kept distinct from "no data".
 
 Amber warning rules:
-- the aircraft is airborne (not `ground`, no leg boundary) within 10 min of either window bound, so the window probably clips a flight
+- the aircraft is airborne (not `ground`, no leg boundary) within 10 min of either window bound, so the window probably clips a flight. **Caveat (P0):** many GA transponders never report `ground` (the N269AS DV20 fixture has 3,284 points, 2 leg starts and no ground report), so P2 must not treat "not ground" alone as airborne. Use leg boundaries, ground speed and altitude change as well.
 - an in-window gap of more than 10 min while airborne, which may mean unrelated flights or lost coverage
 - the input registration does not match the trace's `r`
 - prod and staging disagree significantly
@@ -204,7 +204,10 @@ Code: `spike/p0-retrieval` (throwaway). Target: N3731T → `a4417d` (B738), prod
 - **Probe size.** 16 KB probes halve the bytes but miss more headers, so more buckets need bisection or retries. Choosing the probe size for the real index is a P2 tuning item.
 - **Bugs the spike caught.** Treating a header-less probe as "another bucket" truncated the bisection, and the first run wrongly reported "no trace". Walking the headers past the fetched range would also have recovered it. Both rules are now in steps 3–5.
 - **Throughput.** Concurrency 4 vs 8: 7.2 s vs 5.2 s. No 429/403 seen. The `github.com` release URL 302-redirects to a signed asset-storage URL, which honours Range. It is resolved once per part per run, and P2 must re-resolve on expiry.
-- **N-number → hex.** Checked against every US registration in the fetched buckets: 251/251 matched (124 on 12-08, 127 on 12-01).
+- **N-number → hex.** Checked against every US registration in the fetched buckets: 370/370 matched (124 on 2026-12-08, 127 on 2026-12-01, 119 on 2023-09-15).
+- **2023 (single `.tar`, 1.86 GB).** Buckets are ~4.7 MB, so the 8 MB stride missed the target. 4 MB worked: 515 requests, 40.4 MB, 4.0 s. **The stride must scale with the trace region** (about trace-region size / 256 / 2), or come from a first sparse pass.
+- **Bucket start marker.** Each bucket begins with a directory entry (`./traces/7d/`, size 0). Once the walk finds it, the start is known exactly.
+- **Fixtures** for P1 were procured with this spike (see `fixtures/README.md`). One candidate aircraft was dropped because its `dbFlags` had LADD set: fixtures exclude PIA/LADD aircraft.
 
 Etiquette and robustness:
 - Concurrency is capped at 4–8 requests. Back off on 429/403, and use an honest User-Agent.
