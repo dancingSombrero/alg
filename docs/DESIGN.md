@@ -11,7 +11,7 @@ Allow a user to specify an aircraft (tail number or ICAO hex) and individual or 
 # Source data
 
 ## ADSB.lol historical archives (verified 2026-12-09)
-[ADSB.lol](https://adsb.lol) publishes its history in yearly GitHub repositories `adsblol/globe_history_2023` … `_2026`. **The first release is 2023-02-16**; there are no 2020–2022 repositories. A year's repository can start a few days early (`globe_history_2024` begins with 2023-12-28, `_2025` with 2024-12-29), so near New Year a day may be in either repository. Each repository has a `RELEASES.md` with links to every release.
+[ADSB.lol](https://adsb.lol) publishes its history in yearly GitHub repositories `adsblol/globe_history_2023` … `_2026`. **The first release is 2023-02-16**; there are no 2020–2022 repositories. A year's repository can start days or weeks early (`globe_history_2024` begins with 2023-12-28, `_2025` with 2024-12-29, `_2026` with 2025-12-14, mlatonly-only at first), so near New Year a day may be in either repository. Each repository has a `RELEASES.md` with links to every release and a **rounded** size (`MB` in 2023, `MiB` later).
 
 | Fact | Detail |
 |---|---|
@@ -20,7 +20,8 @@ Allow a user to specify an aircraft (tail number or ICAO hex) and individual or 
 | Container | A plain **uncompressed** tar. Member files are gzipped individually. |
 | Layout | `./heatmap/*.bin.ttf` (about 760 MB), `./acas/`, licence files and `./traces/<last-2-hex>/trace_full_<icao>.json` (about 60k files, averaging about 40 KB, some over 1 MB). **The order of these regions varies by day** (2026-12-08: heatmap first; 2026-12-01: traces first, heatmap last), so nothing may assume it. |
 | Ordering | Each bucket (`traces/1c/`) is **contiguous**, but neither the buckets nor the files within them are sorted. |
-| HTTP | Release assets honour **HTTP Range requests** (206). `adsb.lol/globe_history/...` is not publicly served (403). |
+| HTTP | Release assets honour **HTTP Range requests** (206). The `github.com` download URL 302-redirects to a signed asset URL that **expires after about an hour**; its `Content-Range` gives the part's exact size, and its `ETag` identifies the upload. `adsb.lol/globe_history/...` is not publicly served (403). |
+| Assets | Either one `.tar` (all of 2023, and small releases such as mlatonly) or `.tar.aa`, `.tar.ab`, … (2024 on, prod and staging). |
 | Licence | **ODbL 1.0**, which requires attribution, and share-alike for derived databases. |
 
 ## Trace format
@@ -222,6 +223,29 @@ Etiquette and robustness:
 - Concurrency is capped at 4–8 requests. Back off on 429/403, and use an honest User-Agent.
 - **Fallback:** if probing fails (for example the layout changed), stream the full day archive, extract only the matching member, and never write the full archive to disk. Report this as an amber warning.
 
+#### P2 implementation (`alg_core::retrieval`, branch `p2/retrieval`)
+Changes from the outline above, learned while building it:
+- **Release lists.** `RELEASES.md` is cached as `releases/globe_history_<year>.md` (+ `.json` with fetch time and ETag). A cached list is used as is unless it lacks the wanted day, is at least 1 h old, and was fetched less than 14 days after that day (after that it is taken as final); then it is revalidated with `If-None-Match`. A repository that does not exist yet (404) is recorded as empty. If revalidation fails, the cached list is used with a warning. A December day also consults next year's repository, a January day last year's.
+- **Selection.** Sizes in `RELEASES.md` are rounded, so they only choose between releases: the larger of prod and staging; on a tie prod, then the lower `-N`. A tag listed by two repositories is taken from the day's own year. `--source prod|staging|mlatonly|test` takes the best of that source; `merge` returns the best release of each of prod, staging and mlatonly (merging their points is left to `p2/cli-fetch`/`p2/analysis`). A day with only mlatonly fails under `best`, listing what exists.
+- **Assets.** Discovered by HEAD on the `github.com` URLs (no redirect following): `.tar` first for releases listed under 1.9 GB, else `.tar.aa`, `.tar.ab`, … until a 404. Each part's exact size and ETag come from a 512-byte range read. The per-day index records the part names, sizes and ETags. A different size or ETag on a later open means upstream replaced the asset, and the index is rebuilt. A signed URL refused with 401/403 is re-resolved once.
+- **HTTP.** One client, 6 requests in flight, at most 5 attempts with backoff from 0.5 s doubling (capped at 30 s; `Retry-After` honoured) on network errors, 429 and 5xx, and on 403 from `github.com` (throttling). A 200 to a Range request is an error, never a whole download.
+- **Probing**, revised from steps 3–4. (1) A sparse pass of 64 plain probes over the whole archive finds the trace region; only misses at its edges read on (up to 1 MB), so the edges are certain. (2) A dense pass over the trace region alone, at a stride of region/512, clamped to 1–8 MB (~5.5 MB for a 2026 day, ~2.2 MB for 2023). This replaces the fixed 8 MB stride, which missed 2023 buckets. (3) Misses (a probe inside a member larger than 64 KB, about a quarter of dense probes) are **not** re-read up front, which saved ~40 MB per day. Only when the target bucket was not hit are the in-region misses read on (up to 4 MB), then the gaps between differing classes are bisected (densify, up to 6 rounds). (4) Bisect both edges, (5) walk. A failure to make sense of the layout (no trace headers, bucket not found, an invalid header mid-walk) is the trigger for the fallback.
+- **Per-day index** (`index/<day>/<tag>.json`): every probe as `[offset, class]`, plus, for each walked bucket, its exact bounds and every member's offset and size. A later lookup in a walked bucket costs one range request for the member, or nothing if the aircraft is absent. In another bucket it costs bisect + walk (~12 MB, ~20 requests on 2026-12-01).
+- **Fallback.** Streams the parts in order through a tar walker that keeps only the wanted member and stops after the target bucket. It records that bucket in the index. It reports an amber warning ("probing failed …; streaming the full release").
+- **Trace cache.** A found member is checked to parse as a trace of the wanted address before it is written to `traces/<day>/<tag>/<hex>.json.gz`. Whether the address is absent is answered by the index, not by a marker file.
+- **Progress.** `alg_core::progress::Progress` (`Stage` per day and release: resolving, opening, indexing, locating, fetching, fallback, done; `Transfer` totals; `Warning`) over an unbounded tokio channel. `Reporter::none()` discards it.
+- **CLI.** `alg releases <day> [--source …]` and `alg trace <aircraft> --day <day> [--source …] [--no-fallback] [--out DIR]` run one day by hand; `alg fetch` comes with `p2/cli-fetch`.
+
+P2 measurements (2026-12-10, home connection, cold cache, defaults):
+
+| Day | Archive | Requests | Transferred | Time | Trace |
+|---|---|---|---|---|---|
+| 2026-12-08 (split) | 3.61 GB | 606 | 48.3 MB | ~5 s | a4417d, byte-identical to the fixture |
+| 2026-12-01 (split) | 3.52 GB | 608 | 48.8 MB | 8.5 s (CLI, debug build) | a4417d, byte-identical |
+| 2023-09-15 (single `.tar`) | 1.86 GB | 599 | 44.5 MB | ~5 s | a4417d, byte-identical |
+
+Tuning left open: the probe length (64 KB) against the miss rate, and densify's cost when the target bucket is one of the ~5% not hit directly.
+
 ### Cache
 Because only small pieces are retrieved, the cache is MB-scale plain files (no database). It is shared by the CLI and the app, and it is never part of the repository.
 
@@ -240,7 +264,9 @@ For development, `scripts/dev-env.{ps1,sh}` points `ALG_CACHE_DIR` at `.cache/` 
   db/aircraft.csv.gz                      tar1090-db aircraft database, as downloaded
   db/aircraft.json                        source URL, fetched-at, checked-at, SHA-256, size,
                                           ETag / Last-Modified
-  index/<YYYY-MM-DD>/<release-tag>.json   per-day bucket offset map, one per release
+  releases/globe_history_<year>.md        cached RELEASES.md (+ .json: URL, fetched-at, ETag)
+  index/<YYYY-MM-DD>/<release-tag>.json   per-day index, one per release: parts (name, size,
+                                          ETag), probes, walked buckets with their members
   traces/<YYYY-MM-DD>/<release-tag>/<icao>.json.gz
                                           extracted raw members, byte-for-byte as published
   fixtures/                               development-only data rebuilt from committed recipes

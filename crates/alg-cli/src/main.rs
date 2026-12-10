@@ -5,10 +5,12 @@ use std::path::{Path, PathBuf};
 use alg_core::aircraft::{
     self, AircraftDb, DbOptions, DbStatus, ResolvedBy, cached_meta, ensure_aircraft_db,
 };
+use alg_core::retrieval::FallbackPolicy;
 use anyhow::Context;
 use clap::{Parser, Subcommand};
 
 mod dev;
+mod retrieve;
 
 #[derive(Parser)]
 #[command(name = "alg", version, about = "ADS-B Log Generator")]
@@ -41,6 +43,34 @@ enum Command {
         /// Use the cached aircraft DB as is; make no network request.
         #[arg(long)]
         offline: bool,
+    },
+    /// List the releases for a UTC day, and which would be used.
+    Releases {
+        /// UTC day, YYYY-MM-DD.
+        day: jiff::civil::Date,
+        /// best (larger of prod/staging), merge, prod, staging, mlatonly or test.
+        #[arg(long, default_value = "best", value_parser = retrieve::parse_choice)]
+        source: alg_core::retrieval::SourceChoice,
+    },
+    /// Extract an aircraft's trace for one UTC day into the cache.
+    Trace {
+        /// Registration or ICAO hex.
+        aircraft: String,
+        /// UTC day, YYYY-MM-DD.
+        #[arg(long)]
+        day: jiff::civil::Date,
+        /// best (larger of prod/staging), merge, prod, staging, mlatonly or test.
+        #[arg(long, default_value = "best", value_parser = retrieve::parse_choice)]
+        source: alg_core::retrieval::SourceChoice,
+        /// Never stream the full release, even if probing fails.
+        #[arg(long, conflicts_with = "force_fallback")]
+        no_fallback: bool,
+        /// Stream the full release instead of probing (diagnosis; ~3.5 GB).
+        #[arg(long, hide = true)]
+        force_fallback: bool,
+        /// Also copy the trace here as <day>_<source>_<hex>.json.gz.
+        #[arg(long, value_name = "DIR")]
+        out: Option<PathBuf>,
     },
     /// Aircraft database (tar1090-db) in the cache.
     #[command(subcommand)]
@@ -82,6 +112,25 @@ async fn main() -> anyhow::Result<()> {
         } => {
             let cache = open_cache(cli.cache_dir.as_deref())?;
             resolve(&cache, &aircraft, hex, reg, offline).await
+        }
+        Command::Releases { day, source } => {
+            retrieve::releases(open_cache(cli.cache_dir.as_deref())?, day, source).await
+        }
+        Command::Trace {
+            aircraft,
+            day,
+            source,
+            no_fallback,
+            force_fallback,
+            out,
+        } => {
+            let fallback = match (no_fallback, force_fallback) {
+                (true, _) => FallbackPolicy::Never,
+                (_, true) => FallbackPolicy::Always,
+                _ => FallbackPolicy::Auto,
+            };
+            let cache = open_cache(cli.cache_dir.as_deref())?;
+            retrieve::trace(cache, &aircraft, day, source, fallback, out).await
         }
         Command::Db(DbCommand::Update { force }) => {
             let cache = open_cache(cli.cache_dir.as_deref())?;

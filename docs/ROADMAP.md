@@ -32,7 +32,7 @@ In `alg-core`, exercised via `alg-cli`:
 Exit: the CLI produces a correct archive zip for real windows, and fixture tests cover the filtering and warning rules.
 
 #### P2 plan
-Inputs from P0/P1 that shape this phase: the archive starts 2023-02-16; year repositories overlap around New Year; 2023 releases are one `.tar` and often have `-1` twins; the region order in the tar varies by day; probe stride must scale with archive size; buckets begin with a directory entry; GA transponders often never report `ground`; tar1090-db has no licence (recipe + cache only). Each year's `RELEASES.md` (~150 KB) lists every release with its size, so release resolution needs no GitHub API calls (the unauthenticated limit is 60 requests an hour) and no size probes.
+Inputs from P0/P1 that shape this phase: the archive starts 2023-02-16; year repositories overlap around New Year; 2023 releases are one `.tar` and often have `-1` twins; the region order in the tar varies by day; probe stride must scale with archive size; buckets begin with a directory entry; GA transponders often never report `ground`; tar1090-db has no licence (recipe + cache only). Each year's `RELEASES.md` (~150 KB) lists every release with a rounded size, so release resolution needs no GitHub API calls (the unauthenticated limit is 60 requests an hour); exact part sizes come from each asset's `Content-Range` (see DESIGN.md, "P2 implementation").
 
 Technical decisions (recommended):
 - **HTTP and concurrency:** `reqwest` + `tokio` in `alg-core`. Tauri already runs tokio, and async gives cancellation and bounded concurrency without a thread pool of our own. The CLI uses a tokio runtime. Requests are capped at 4–8 in flight, with backoff on 429/403/5xx and an honest User-Agent.
