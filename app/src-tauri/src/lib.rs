@@ -1,23 +1,39 @@
 //! Tauri shell: exposes alg-core to the UI as commands and progress events.
+//! The logic lives in `alg_core::job`; this layer holds the app state, opens
+//! save dialogs and writes files (the webview gets no file-system access).
+//! See DESIGN.md, "Implementation, the app shell".
 
-/// Version of the Rust core library.
-#[tauri::command]
-fn core_version() -> &'static str {
-    alg_core::VERSION
-}
+mod commands;
+mod state;
+
+use tauri::Manager;
+
+pub use commands::{AircraftInfo, DbInfo};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![core_version])
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let state = state::AppState::open()?;
+            app.manage(state);
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                commands::load_aircraft_db(handle).await;
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::core_version,
+            commands::app_info,
+            commands::list_zones,
+            commands::aircraft_db_status,
+            commands::resolve_aircraft,
+            commands::check_window,
+            commands::generate,
+            commands::forget_row,
+            commands::save_archive,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running the ALG application");
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn core_version_matches_core() {
-        assert_eq!(super::core_version(), alg_core::VERSION);
-    }
 }
