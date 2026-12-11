@@ -7,18 +7,18 @@ use alg_core::aircraft::{
     self, AircraftDb, DbOptions, DbStatus, Resolution, ResolvedBy, ensure_aircraft_db,
 };
 use alg_core::cache::write_atomic;
-use alg_core::export;
 use alg_core::fetch::fetch_days;
 use alg_core::job::{self, JobEvent, WindowCheck, WindowInput, WindowResult};
 use alg_core::retrieval::{RetrievalConfig, Retriever, SourceChoice};
 use alg_core::window::Window;
+use alg_core::{export, report};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
 
-use crate::state::AppState;
+use crate::state::{AppState, PdfJob};
 
 type CmdResult<T> = Result<T, String>;
 
@@ -371,6 +371,195 @@ pub async fn save_archive(
     };
     write_atomic(&path, &bytes).map_err(err)?;
     Ok(Some(path.display().to_string()))
+}
+
+// ---------------------------------------------------------------------------
+// Reports
+
+/// A report model and the name to save it under (without extension).
+#[derive(Debug, Clone, Serialize)]
+pub struct ReportOut {
+    pub model: serde_json::Value,
+    pub stem: String,
+}
+
+/// The report model of one row, or the combined report of `ids` in that
+/// order (a combined report even for one row, with its summary page).
+async fn build_report(state: &AppState, ids: &[u64], combined: bool) -> CmdResult<ReportOut> {
+    let t = generated_at()?;
+    let s = state.session.lock().await;
+    let exports = s.exports(ids, t);
+    if exports.is_empty() {
+        return Err("no generated data for these rows".into());
+    }
+    let label = s.aircraft().map(job::file_label).unwrap_or_default();
+    let ws: Vec<&Window> = exports.iter().map(|e| e.window).collect();
+    let (kind, stem) = if combined {
+        (report::Kind::Combined, job::combined_stem(&label, &ws))
+    } else {
+        (
+            report::Kind::Single,
+            job::file_stem(&label, ws[0].start, ws[0].end),
+        )
+    };
+    let exports = if combined {
+        exports
+    } else {
+        exports.into_iter().take(1).collect()
+    };
+    let model = report::report_as(&exports, t, Some(kind)).map_err(err)?;
+    Ok(ReportOut {
+        model: serde_json::to_value(&model).map_err(err)?,
+        stem,
+    })
+}
+
+#[tauri::command]
+pub async fn report_model(
+    state: State<'_, AppState>,
+    ids: Vec<u64>,
+    combined: bool,
+) -> CmdResult<ReportOut> {
+    build_report(&state, &ids, combined).await
+}
+
+/// Saves a standalone report page the UI built (template + model).
+#[tauri::command]
+pub async fn save_html(
+    app: AppHandle,
+    stem: String,
+    contents: String,
+) -> CmdResult<Option<String>> {
+    let Some(path) = ask_path(&app, &format!("{stem}.html"), ("HTML page", &["html"])).await else {
+        return Ok(None);
+    };
+    write_atomic(&path, contents.as_bytes()).map_err(err)?;
+    Ok(Some(path.display().to_string()))
+}
+
+/// How long a report window may take to load its tiles and print.
+const PDF_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// Prints the report of `ids` to PDF: asks where (Windows), opens a report
+/// window off-screen, waits for it to render, prints it with WebView2 and
+/// closes it. Elsewhere it shows the window with the system print dialog and
+/// returns `None`.
+#[tauri::command]
+pub async fn save_pdf(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    ids: Vec<u64>,
+    combined: bool,
+) -> CmdResult<Option<String>> {
+    let out = build_report(&state, &ids, combined).await?;
+    let path = if cfg!(windows) {
+        match ask_path(
+            &app,
+            &format!("{}.pdf", out.stem),
+            ("PDF document", &["pdf"]),
+        )
+        .await
+        {
+            Some(p) => Some(p),
+            None => return Ok(None),
+        }
+    } else {
+        None
+    };
+    let job = state.next_job.fetch_add(1, Ordering::SeqCst);
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    state.pdf_jobs.lock().map_err(err)?.insert(
+        job,
+        PdfJob {
+            model: out.model,
+            path: path.clone(),
+            done: tx,
+        },
+    );
+    let label = format!("report-{job}");
+    let url = WebviewUrl::App(format!("report.html?job={job}").into());
+    let builder = WebviewWindowBuilder::new(&app, &label, url)
+        .title("ALG report")
+        .inner_size(816.0, 1056.0);
+    // Printing needs a rendering webview: off-screen rather than hidden, so
+    // timers and tile loading are not throttled.
+    let builder = if path.is_some() {
+        builder
+            .position(-20000.0, -20000.0)
+            .skip_taskbar(true)
+            .focused(false)
+            .decorations(false)
+    } else {
+        builder
+    };
+    let window = builder.build().map_err(err)?;
+    let result = match tokio::time::timeout(PDF_TIMEOUT, rx).await {
+        Ok(Ok(r)) => r,
+        Ok(Err(_)) => Err("the report window closed before printing".into()),
+        Err(_) => {
+            state.pdf_jobs.lock().map_err(err)?.remove(&job);
+            Err("the report took too long to render".into())
+        }
+    };
+    if path.is_some() {
+        let _ = window.close();
+    }
+    result
+}
+
+/// The report window asks for its model.
+#[tauri::command]
+pub fn report_job(state: State<'_, AppState>, job: u64) -> CmdResult<serde_json::Value> {
+    state
+        .pdf_jobs
+        .lock()
+        .map_err(err)?
+        .get(&job)
+        .map(|j| j.model.clone())
+        .ok_or_else(|| format!("no report job {job}"))
+}
+
+/// The report window has rendered (or failed to): print it.
+#[tauri::command]
+pub fn report_rendered(
+    window: tauri::WebviewWindow,
+    state: State<'_, AppState>,
+    job: u64,
+    error: Option<String>,
+) -> CmdResult<()> {
+    let Some(j) = state.pdf_jobs.lock().map_err(err)?.remove(&job) else {
+        return Err(format!("no report job {job}"));
+    };
+    if let Some(e) = error {
+        let _ = j.done.send(Err(format!("the report did not render: {e}")));
+        return Ok(());
+    }
+    match j.path {
+        Some(path) => {
+            #[cfg(windows)]
+            {
+                let shown = path.display().to_string();
+                let done = j.done;
+                let sent = window.with_webview(move |wv| {
+                    crate::pdf::print_to_pdf(wv, path, move |r| {
+                        let _ = done.send(r.map(|()| Some(shown)));
+                    });
+                });
+                sent.map_err(err)?;
+            }
+            #[cfg(not(windows))]
+            {
+                let _ = path;
+                let _ = j.done.send(Err("printing to a file needs Windows".into()));
+            }
+        }
+        None => {
+            window.show().map_err(err)?;
+            window.print().map_err(err)?;
+            let _ = j.done.send(Ok(None));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

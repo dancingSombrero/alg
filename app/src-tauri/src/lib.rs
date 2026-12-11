@@ -4,6 +4,7 @@
 //! See DESIGN.md, "Implementation, the app shell".
 
 mod commands;
+mod pdf;
 mod state;
 
 use tauri::Manager;
@@ -33,6 +34,11 @@ pub fn run() {
             commands::generate,
             commands::forget_row,
             commands::save_archive,
+            commands::report_model,
+            commands::save_html,
+            commands::save_pdf,
+            commands::report_job,
+            commands::report_rendered,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the ALG application");

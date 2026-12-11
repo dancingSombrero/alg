@@ -3,6 +3,7 @@
 
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { injectModel } from "./report/standalone";
 
 export { isTauri };
 
@@ -133,9 +134,41 @@ export const saveArchive = (ids: number[], combined: boolean) =>
 
 export type ReportFormat = "pdf" | "html";
 
+export interface ReportOut {
+  model: unknown;
+  /** File name without extension. */
+  stem: string;
+}
+
+export const reportModel = (ids: number[], combined: boolean) =>
+  invoke<ReportOut>("report_model", { ids, combined });
+
+/** Prints the report of `ids` to a PDF the user picks (Windows); elsewhere opens the print dialog. */
+export const savePdf = (ids: number[], combined: boolean) =>
+  invoke<string | null>("save_pdf", { ids, combined });
+
+export const saveHtml = (stem: string, contents: string) =>
+  invoke<string | null>("save_html", { stem, contents });
+
+/** The standalone report template the build puts beside the app (vite.config.ts). */
+export const STANDALONE_TEMPLATE = "./report-standalone.html";
+
 /** Saves a row's report page, or the combined report of `ids`, as PDF or HTML. */
-export const saveReport = (ids: number[], combined: boolean, format: ReportFormat) =>
-  invoke<string | null>("save_report", { ids, combined, format });
+export async function saveReport(
+  ids: number[],
+  combined: boolean,
+  format: ReportFormat,
+): Promise<string | null> {
+  if (format === "pdf") return savePdf(ids, combined);
+  const [{ model, stem }, template] = await Promise.all([
+    reportModel(ids, combined),
+    fetch(STANDALONE_TEMPLATE).then((r) => {
+      if (!r.ok) throw new Error(`the report template is missing (${r.status})`);
+      return r.text();
+    }),
+  ]);
+  return saveHtml(stem, injectModel(template, model, "osm"));
+}
 
 /** Calls `f` whenever the aircraft DB's state changes. */
 export function onAircraftDb(f: (d: DbInfo) => void): Promise<UnlistenFn> {
