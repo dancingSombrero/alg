@@ -196,7 +196,7 @@ export default function MapView({ w, tiles }: { w: WindowReport; tiles: Tiles })
     };
   }, [w, tiles]);
 
-  if (!w.bbox) return <div className="map map-empty">No positions in this window.</div>;
+  if (!w.bbox) return <div className="map map-empty">No positions for this flight.</div>;
   return (
     <div
       className="map"

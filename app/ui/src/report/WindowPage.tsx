@@ -148,7 +148,7 @@ function Sources({ report, w, page }: { report: Report; w: WindowReport; page: P
       <p>{report.attribution.data} Map data and tiles © OpenStreetMap contributors.</p>
       <p>{report.attribution.dataset_note}</p>
       <p className="tool">
-        {report.tool.name} {report.tool.version} · window {w.number}
+        {report.tool.name} {report.tool.version} · flight {w.number}
         {report.kind === "combined" && ` of ${report.windows.length}`}
         {page && ` · page ${page.n} of ${page.of}`}
       </p>

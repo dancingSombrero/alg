@@ -42,7 +42,7 @@ describe("report page", () => {
     const pages = document.querySelectorAll("article.page");
     expect(pages).toHaveLength(3);
     expect(pages[0]).toHaveClass("summary-page");
-    expect(screen.getByText(/Combined ADS-B track log · 2 windows/)).toBeInTheDocument();
+    expect(screen.getByText(/Combined ADS-B track log · 2 flights/)).toBeInTheDocument();
     const summary = within(pages[0] as HTMLElement);
     const body = summary.getAllByRole("row").slice(1);
     expect(body).toHaveLength(2);
@@ -50,7 +50,7 @@ describe("report page", () => {
     expect(within(body[0]!).getAllByRole("cell").at(-1)).toHaveTextContent("2");
     expect(within(body[1]!).getAllByRole("cell").at(-1)).toHaveTextContent("3");
     expect(within(body[0]!).getByText("25.8007° N, 80.3011° W")).toBeInTheDocument();
-    expect(screen.getAllByText(/window \d of 2 · page \d of 3/)).toHaveLength(2);
+    expect(screen.getAllByText(/flight \d of 2 · page \d of 3/)).toHaveLength(2);
     expect(summary.getByText(/page 1 of 3/)).toBeInTheDocument();
     expect(document.body.dataset.ready).toBe("1");
   });

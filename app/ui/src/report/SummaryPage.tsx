@@ -34,7 +34,7 @@ export default function SummaryPage({
       <header className="page-header">
         <h1>{a.title}</h1>
         <p className="period">
-          Combined ADS-B track log · {report.windows.length} window
+          Combined ADS-B track log · {report.windows.length} flight
           {report.windows.length === 1 ? "" : "s"}
         </p>
         <p className="generated">
@@ -47,7 +47,7 @@ export default function SummaryPage({
         <thead>
           <tr>
             <th>#</th>
-            <th>Window</th>
+            <th>Flight</th>
             <th className="num">Legs</th>
             <th>First position</th>
             <th>Last position</th>
@@ -92,8 +92,8 @@ export default function SummaryPage({
         </tbody>
       </table>
       <p className="summary-note">
-        Positions are the first and last in each window. Airborne time is observed time: gaps over
-        10 minutes are left out. Altitudes are barometric. Each window&apos;s page lists its data
+        Positions are the first and last in each flight. Airborne time is observed time: gaps over
+        10 minutes are left out. Altitudes are barometric. Each flight&apos;s page lists its data
         sources with SHA-256 hashes.
       </p>
       <footer className="sources">
