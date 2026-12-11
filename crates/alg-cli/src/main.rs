@@ -9,6 +9,7 @@ use alg_core::retrieval::FallbackPolicy;
 use anyhow::Context;
 use clap::{Parser, Subcommand};
 
+mod analyse;
 mod dev;
 mod retrieve;
 
@@ -54,6 +55,24 @@ enum Command {
         to: String,
         /// IANA time zone of the start (and the end, unless --to-tz).
         #[arg(long)]
+        tz: String,
+        /// IANA time zone of the end.
+        #[arg(long)]
+        to_tz: Option<String>,
+    },
+    /// Analyse trace files over a window: legs, gaps, clipping and status.
+    Analyse {
+        /// trace_full_<icao>.json files (gzipped or plain), highest priority first.
+        #[arg(required = true)]
+        traces: Vec<PathBuf>,
+        /// Start, local time: "YYYY-MM-DD HH:MM".
+        #[arg(long)]
+        from: String,
+        /// End, local time (exclusive).
+        #[arg(long)]
+        to: String,
+        /// IANA time zone of the start (and the end, unless --to-tz).
+        #[arg(long, default_value = "UTC")]
         tz: String,
         /// IANA time zone of the end.
         #[arg(long)]
@@ -159,6 +178,22 @@ async fn main() -> anyhow::Result<()> {
                 println!("warning: {warning}");
             }
             Ok(())
+        }
+        Command::Analyse {
+            traces,
+            from,
+            to,
+            tz,
+            to_tz,
+        } => {
+            let w = alg_core::window::Window::parse(
+                &from,
+                &to,
+                &tz,
+                to_tz.as_deref(),
+                jiff::Timestamp::now(),
+            )?;
+            analyse::run(&traces, &w)
         }
         Command::Releases { day, source } => {
             retrieve::releases(open_cache(cli.cache_dir.as_deref())?, day, source).await

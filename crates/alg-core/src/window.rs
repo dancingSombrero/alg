@@ -294,6 +294,15 @@ pub struct TimedPoint {
 /// for the merge mode); give them in priority order. Points with the same time
 /// (to the millisecond) are kept once, from the earliest trace in that order.
 pub fn window_points(traces: &[&Trace], window: &Window) -> Vec<TimedPoint> {
+    let mut out = merge_points(traces);
+    out.retain(|tp| window.contains_unix(tp.unix));
+    out
+}
+
+/// All points of `traces`, merged as in [`window_points`] but not filtered.
+/// Analysis uses the points just outside a window to tell whether it clips a
+/// flight.
+pub fn merge_points(traces: &[&Trace]) -> Vec<TimedPoint> {
     let mut out: Vec<TimedPoint> = traces
         .iter()
         .enumerate()
@@ -304,7 +313,6 @@ pub fn window_points(traces: &[&Trace], window: &Window) -> Vec<TimedPoint> {
                 point: p.clone(),
             })
         })
-        .filter(|tp| window.contains_unix(tp.unix))
         .collect();
     let key = |tp: &TimedPoint| (tp.unix * 1000.0).round() as i64;
     // Stable: equal times keep trace order, so dedup keeps the highest priority.

@@ -128,6 +128,17 @@ Amber warning rules:
 
 The user can hover over the progress bar to reveal a tooltip with details (success, failure, or the list of warnings).
 
+Implementation (`alg_core::analysis`, P2 `p2/analysis`):
+- **Input.** The merged points of every trace loaded for the window (whole UTC days, all sources, `window::merge_points`), so the points just outside a bound are available.
+- **Airborne inference** (per point, first rule that applies): `ground` reported → ground; ground speed ≥ 50 kt → airborne; altitude ≥ 500 ft above the lowest altitude of its readsb leg → airborne; ground speed < 30 kt → ground; otherwise the nearest classified point of the same leg decides. On the fixtures, every DV20 point (no `ground` reports, 59–120 kt) is airborne, and the B738's taxi and landing roll are ground.
+- **Legs** follow readsb's leg flag; the first in-window point always starts leg 1. readsb does not flag a day's first point, so a flight crossing midnight UTC stays one leg. A long gap without a leg flag (the DV20 has 13 h, 00:17 → 13:43) is not split into legs; the gap warning reports it instead. Per leg: start, end, max altitude and *observed* airborne time (consecutive airborne points, gaps over 10 min left out).
+- **Clipping** (amber "the window starts/ends while the aircraft is airborne"). At each bound, look at the nearest point inside the window and the nearest outside, each only if it is within 10 min of the bound. A new leg starting between them drops the outside one (readsb saw a landing). The window clips a flight if one of them is airborne and the other is not a nearby ground point. So taxiing at the start is not clipping, but climbing through 1,400 ft is, and so is coverage lost at 2,000 ft on a GA approach 5 min before the end (a known false positive: the landing is unseen).
+- **Gaps** (amber): consecutive in-window points more than 10 min apart, either of them airborne, and the later one not starting a new leg. A gap across a leg start is a turnaround (2023 legs often start airborne after one) and is not warned.
+- **prod/staging disagreement** (amber, when both sources are fetched, i.e. merge mode): coverage (time between consecutive points ≤ 60 s apart) differs by more than 10 min and a quarter, or, with at least 20 points compared against the other source's interpolated track, the median offset is over 1 km or over 5 % of points are more than 5 km apart. Stale points are not compared.
+- **Status.** A covered day that could not be retrieved → error (wins over everything). No trace on any day, or no points in the window → red (with "the data may not be published yet" appended when the window ended under 30 h ago). Otherwise amber if there is any warning: clipping, gaps, registration mismatch, source disagreement, fallback used (listing the days), or a window starting before the archive. "May not be published" is dropped once data was retrieved.
+- Warnings serialise as `{"kind": "...", ...}` for the UI; their `Display` is the tooltip text.
+- **CLI.** `alg analyse <trace files…> --from … --to … [--tz …]` prints legs, status and warnings for local files.
+
 ### Data Output
 
 #### Track log report
