@@ -15,6 +15,7 @@ pub use commands::{AircraftInfo, DbInfo};
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let state = state::AppState::open()?;
             app.manage(state);
@@ -37,8 +38,6 @@ pub fn run() {
             commands::report_model,
             commands::save_html,
             commands::save_pdf,
-            commands::report_job,
-            commands::report_rendered,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the ALG application");

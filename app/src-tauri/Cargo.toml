@@ -13,26 +13,21 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 [dependencies]
 alg-core.workspace = true
+base64 = "0.22"
 jiff = "1.1.1"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 # Keep on the same minor as @tauri-apps/api in app/package.json (Tauri enforces it).
 tauri = { version = "~2.11.6", features = [] }
 tauri-plugin-dialog = "~2.7.3"
-tokio = { version = "1", features = ["sync", "time"] }
+tauri-plugin-opener = "2"
+tokio = { version = "1", features = ["sync"] }
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+url = "2"
 
-# The workspace lints, except `unsafe_code` is `deny` rather than `forbid`:
-# WebView2's PrintToPdf is COM, so `pdf::print_to_pdf` allows it, and only it.
-[lints.rust]
-unsafe_code = "deny"
-
-[lints.clippy]
-all = { level = "warn", priority = -1 }
+[lints]
+workspace = true
 
 [build-dependencies]
 tauri-build = { version = "2.6.3", features = [] }
 
-# WebView2 PrintToPdf (P4 p4/pdf): the versions wry 0.55 uses.
-[target.'cfg(windows)'.dependencies]
-webview2-com = "0.38"
-windows = "0.61"

@@ -1,9 +1,7 @@
 //! What the app keeps while it runs.
 
-use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, RwLock};
 
 use alg_core::aircraft::AircraftDb;
 use alg_core::cache::{Cache, resolve_root};
@@ -17,17 +15,6 @@ pub struct AppState {
     pub session: tokio::sync::Mutex<Session>,
     /// One generation at a time.
     pub running: AtomicBool,
-    /// Report windows being printed, by job number.
-    pub pdf_jobs: Mutex<HashMap<u64, PdfJob>>,
-    pub next_job: AtomicU64,
-}
-
-/// A report window waiting to be printed.
-pub struct PdfJob {
-    pub model: serde_json::Value,
-    /// `None`: show the window and its print dialog (not Windows).
-    pub path: Option<PathBuf>,
-    pub done: tokio::sync::oneshot::Sender<Result<Option<String>, String>>,
 }
 
 pub struct DbSlot {
@@ -48,8 +35,6 @@ impl AppState {
             }),
             session: tokio::sync::Mutex::new(Session::default()),
             running: AtomicBool::new(false),
-            pdf_jobs: Mutex::new(HashMap::new()),
-            next_job: AtomicU64::new(1),
         })
     }
 
