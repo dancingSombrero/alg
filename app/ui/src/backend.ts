@@ -4,6 +4,7 @@
 
 import * as tauri from "./tauri";
 import type {
+  ReportFormat,
   AircraftInfo,
   AppInfo,
   DbInfo,
@@ -26,6 +27,7 @@ export interface Backend {
   generate(aircraft: string, rows: Row[], onEvent: (e: JobEvent) => void): Promise<WindowResult[]>;
   forgetRow(id: number): Promise<void>;
   saveArchive(ids: number[], combined: boolean): Promise<string | null>;
+  saveReport(ids: number[], combined: boolean, format: ReportFormat): Promise<string | null>;
 }
 
 const notConnected = () => Promise.reject(new Error("the core is not connected"));
@@ -42,6 +44,7 @@ export const tauriBackend: Backend = tauri.isTauri()
       generate: tauri.generate,
       forgetRow: tauri.forgetRow,
       saveArchive: tauri.saveArchive,
+      saveReport: tauri.saveReport,
     }
   : {
       connected: false,
@@ -54,4 +57,5 @@ export const tauriBackend: Backend = tauri.isTauri()
       generate: notConnected,
       forgetRow: () => Promise.resolve(),
       saveArchive: notConnected,
+      saveReport: notConnected,
     };

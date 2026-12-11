@@ -167,3 +167,101 @@ button {
   font-size: 0.85rem;
   color: #656d76;
 }
+.progress {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 12em;
+  min-width: 12em;
+}
+.progress-track {
+  flex: 1;
+  height: 10px;
+  border-radius: 5px;
+  background: #eaeef2;
+  overflow: hidden;
+}
+.progress-idle .progress-track {
+  opacity: 0.5;
+}
+.progress-fill {
+  height: 100%;
+  background: #8c959f;
+  transition: width 0.2s ease-out;
+}
+.progress-green .progress-fill {
+  background: #0aac23;
+}
+.progress-amber .progress-fill {
+  background: #fbb315;
+}
+.progress-red .progress-fill {
+  background: #dc3c3d;
+}
+.progress-error .progress-fill {
+  background: #8c959f;
+}
+.progress-label {
+  font-size: 0.8rem;
+  color: #1f2328;
+  white-space: nowrap;
+  min-width: 8.5em;
+}
+.progress-green .progress-icon {
+  color: #0aac23;
+}
+.progress-amber .progress-icon {
+  color: #b07c00;
+}
+.progress-red .progress-icon {
+  color: #dc3c3d;
+}
+.progress-error .progress-icon {
+  color: #57606a;
+}
+.actions {
+  display: flex;
+  gap: 4px;
+}
+.icon-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.menu {
+  position: relative;
+}
+.menu-list {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 10;
+  margin: 2px 0 0;
+  padding: 2px 0;
+  list-style: none;
+  background: #fff;
+  border: 1px solid #d0d7de;
+  border-radius: 4px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+}
+.menu-list button {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 4px 12px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.menu-list button:hover,
+.menu-list button:focus {
+  background: #ddf4ff;
+}
+.notice {
+  font-size: 0.85rem;
+  color: #1a7f37;
+  overflow-wrap: anywhere;
+}
+.notice-error {
+  color: #b3261e;
+}

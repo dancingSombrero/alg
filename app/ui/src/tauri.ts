@@ -131,6 +131,12 @@ export function generate(
 export const saveArchive = (ids: number[], combined: boolean) =>
   invoke<string | null>("save_archive", { ids, combined });
 
+export type ReportFormat = "pdf" | "html";
+
+/** Saves a row's report page, or the combined report of `ids`, as PDF or HTML. */
+export const saveReport = (ids: number[], combined: boolean, format: ReportFormat) =>
+  invoke<string | null>("save_report", { ids, combined, format });
+
 /** Calls `f` whenever the aircraft DB's state changes. */
 export function onAircraftDb(f: (d: DbInfo) => void): Promise<UnlistenFn> {
   return listen<DbInfo>("aircraft-db", (e) => f(e.payload));

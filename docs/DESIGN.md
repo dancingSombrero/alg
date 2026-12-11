@@ -135,6 +135,11 @@ Amber warning rules:
 
 The user can hover over the progress bar to reveal a tooltip with details (success, failure, or the list of warnings).
 
+Implementation, the bars and actions (`app/ui/src/form/`, P4 `p4/progress`):
+- **Bar** (`ProgressBar`, an ARIA `progressbar`): empty and faded before Generate; while the run goes, a grey fill at the core's fraction with the stage text beside it (`indexing day 1/2`); when done, full and in the status colour (green `#0aac23`, amber `#fbb315`, red `#dc3c3d`, error grey) with the report's icon and words beside it (● No warnings, ▲ 2 warnings, ■ No data, ✕ Retrieval failed), so colour is never the only signal. The tooltip (`title`) is the stage and megabytes so far while running, then the words and summary with one line per warning.
+- **Page and Archive icons** (`Actions`), per row and at the top for the combined output: Page opens "Save PDF…" / "Save HTML…", Archive "Save archive (.zip)…". They are greyed out until the row has a green or amber result (the top ones until any row has), and while a run goes. Red and error rows keep them grey and can be generated again. The combined actions take every successful row in row order.
+- **Saving** goes through `save_archive` and `save_report` (P4 `p4/pdf`); the line under the rows says where the file was saved, or why it could not be.
+
 Implementation (`alg_core::analysis`, P2 `p2/analysis`):
 - **Input.** The merged points of every trace loaded for the window (whole UTC days, all sources, `window::merge_points`), so the points just outside a bound are available.
 - **Airborne inference** (per point, first rule that applies): `ground` reported → ground; ground speed ≥ 50 kt → airborne; altitude ≥ 500 ft above the lowest altitude of its readsb leg → airborne; ground speed < 30 kt → ground; otherwise the nearest classified point of the same leg decides. On the fixtures, every DV20 point (no `ground` reports, 59–120 kt) is airborne, and the B738's taxi and landing roll are ground.

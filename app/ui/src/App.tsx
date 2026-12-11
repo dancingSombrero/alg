@@ -6,8 +6,9 @@ import { tauriBackend, type Backend } from "./backend";
 import type { AppInfo, DbInfo, WindowInput } from "./tauri";
 import AircraftField from "./form/AircraftField";
 import WindowRow from "./form/WindowRow";
-import RowStatus from "./form/RowStatus";
-import { canGenerate, done, initialState, reduce, rowsToSend } from "./form/state";
+import ProgressBar from "./form/ProgressBar";
+import Actions, { type Save } from "./form/Actions";
+import { archivedIds, canGenerate, done, initialState, reduce, rowsToSend } from "./form/state";
 
 export default function App({ backend = tauriBackend }: { backend?: Backend }) {
   const [info, setInfo] = useState<AppInfo | null>(null);
@@ -15,6 +16,7 @@ export default function App({ backend = tauriBackend }: { backend?: Backend }) {
   const [db, setDb] = useState<DbInfo | null>(null);
   const [dbVersion, setDbVersion] = useState(0);
   const [state, dispatch] = useReducer(reduce, "UTC", initialState);
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -68,6 +70,23 @@ export default function App({ backend = tauriBackend }: { backend?: Backend }) {
     }
   };
 
+  const save = async (ids: number[], combined: boolean, s: Save) => {
+    setNotice(null);
+    try {
+      const path =
+        s.kind === "archive"
+          ? await backend.saveArchive(ids, combined)
+          : await backend.saveReport(ids, combined, s.format);
+      if (path) setNotice({ ok: true, text: `Saved ${path}` });
+    } catch (e) {
+      setNotice({
+        ok: false,
+        text: `Could not save: ${String(e instanceof Error ? e.message : e)}`,
+      });
+    }
+  };
+  const archived = archivedIds(state);
+
   return (
     <div className="app">
       <header className="panel">
@@ -98,6 +117,11 @@ export default function App({ backend = tauriBackend }: { backend?: Backend }) {
       <section className="panel windows" aria-labelledby="windows-title">
         <div className="windows-head">
           <h2 id="windows-title">Time Windows</h2>
+          <Actions
+            what="combined"
+            disabled={archived.length === 0 || state.running}
+            onSave={(s) => void save(archived, true, s)}
+          />
         </div>
         <ol className="window-rows">
           {state.rows.map((r, i) => (
@@ -109,7 +133,16 @@ export default function App({ backend = tauriBackend }: { backend?: Backend }) {
               check={r.check}
               zones={zones}
               disabled={state.running}
-              status={<RowStatus row={r} />}
+              status={
+                <>
+                  <ProgressBar row={r} n={i + 1} />
+                  <Actions
+                    what={`window ${i + 1}`}
+                    disabled={!done(r) || state.running}
+                    onSave={(s) => void save([r.id], false, s)}
+                  />
+                </>
+              }
               onEdit={(patch) => edit(r.id, patch)}
               onCheck={(check) => dispatch({ type: "check", id: r.id, check })}
               onRemove={() => remove(r.id)}
@@ -124,6 +157,11 @@ export default function App({ backend = tauriBackend }: { backend?: Backend }) {
         >
           + Add window
         </button>
+        {notice && (
+          <p className={notice.ok ? "notice" : "notice notice-error"} role="status">
+            {notice.text}
+          </p>
+        )}
         {state.error && (
           <p className="run-error" role="alert">
             Generation failed: {state.error}
