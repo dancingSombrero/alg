@@ -19,6 +19,7 @@ use tungstenite::{Message, WebSocket};
 const START_TIMEOUT: Duration = Duration::from_secs(30);
 const READY_TIMEOUT: Duration = Duration::from_secs(90);
 const READ_TIMEOUT: Duration = Duration::from_secs(120);
+const EXIT_TIMEOUT: Duration = Duration::from_secs(10);
 const MARGIN_IN: f64 = 0.4;
 
 /// How the print went.
@@ -110,6 +111,11 @@ impl Browser {
             "--no-first-run",
             "--no-default-browser-check",
             "--disable-extensions",
+            "--disable-background-mode",
+            // Edge otherwise relaunches itself under a compatibility layer:
+            // a second headless browser on the same profile that is never
+            // closed. Chrome ignores the flag.
+            "--edge-skip-compat-layer-relaunch",
             "--remote-debugging-port=0",
         ])
         .arg(format!("--user-data-dir={}", profile.display()))
@@ -258,8 +264,19 @@ impl Browser {
         Ok(Printed { tiles_incomplete })
     }
 
+    /// Closes the browser with `Browser.close`, then waits for it to exit,
+    /// killing it only as a fallback: a killed browser's helper processes can
+    /// outlive it and keep the profile locked.
     fn stop(mut self) {
+        let _ = self.send("Browser.close", json!({}), None);
         let _ = self.ws.close(None);
+        let deadline = Instant::now() + EXIT_TIMEOUT;
+        while Instant::now() < deadline {
+            if matches!(self.child.try_wait(), Ok(Some(_))) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
         kill(&mut self.child);
     }
 }
@@ -311,6 +328,8 @@ mod tests {
         let r = print(&html, &pdf, &dir, "alg-test").unwrap();
         assert!(!r.tiles_incomplete);
         assert!(std::fs::read(&pdf).unwrap().starts_with(b"%PDF"));
-        let _ = std::fs::remove_dir_all(&dir);
+        // The browser has really gone: nothing holds its profile.
+        std::thread::sleep(Duration::from_secs(1));
+        std::fs::remove_dir_all(&dir).expect("the browser still holds its profile");
     }
 }
