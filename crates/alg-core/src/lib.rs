@@ -6,6 +6,7 @@
 pub mod aircraft;
 pub mod analysis;
 pub mod cache;
+pub mod export;
 pub mod http;
 pub mod progress;
 pub mod retrieval;
@@ -50,6 +51,8 @@ pub enum Error {
     /// A release asset changed since it was indexed.
     #[error("release asset changed: {0}")]
     AssetChanged(String),
+    #[error("export: {0}")]
+    Export(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

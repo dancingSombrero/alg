@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2">
+<Document>
+<name>N3731T (a4417d) · B738 · 2026-12-08T12:18:00.000Z to 2026-12-08T12:21:00.000Z</name>
+<description>Contains data from adsb.lol, made available under ODbL 1.0. Altitudes are barometric.</description>
+<Style id="leg"><LineStyle><color>ff0055ff</color><width>3</width></LineStyle></Style>
+<Placemark>
+<name>Leg 1</name>
+<styleUrl>#leg</styleUrl>
+<TimeSpan><begin>2026-12-08T12:18:44.820Z</begin><end>2026-12-08T12:20:58.670Z</end></TimeSpan>
+<gx:Track>
+<altitudeMode>absolute</altitudeMode>
+<when>2026-12-08T12:18:44.820Z</when>
+<when>2026-12-08T12:18:48.100Z</when>
+<when>2026-12-08T12:18:53.090Z</when>
+<when>2026-12-08T12:19:06.330Z</when>
+<when>2026-12-08T12:19:19.030Z</when>
+<when>2026-12-08T12:19:33.690Z</when>
+<when>2026-12-08T12:19:34.750Z</when>
+<when>2026-12-08T12:19:35.720Z</when>
+<when>2026-12-08T12:19:36.830Z</when>
+<when>2026-12-08T12:19:37.840Z</when>
+<when>2026-12-08T12:19:41.970Z</when>
+<when>2026-12-08T12:19:44.110Z</when>
+<when>2026-12-08T12:19:45.140Z</when>
+<when>2026-12-08T12:19:46.210Z</when>
+<when>2026-12-08T12:19:47.420Z</when>
+<when>2026-12-08T12:19:48.300Z</when>
+<when>2026-12-08T12:19:49.440Z</when>
+<when>2026-12-08T12:19:50.240Z</when>
+<when>2026-12-08T12:19:51.360Z</when>
+<when>2026-12-08T12:19:52.340Z</when>
+<when>2026-12-08T12:19:53.490Z</when>
+<when>2026-12-08T12:19:54.280Z</when>
+<when>2026-12-08T12:19:55.260Z</when>
+<when>2026-12-08T12:19:56.220Z</when>
+<when>2026-12-08T12:19:57.230Z</when>
+<when>2026-12-08T12:19:58.110Z</when>
+<when>2026-12-08T12:19:58.960Z</when>
+<when>2026-12-08T12:20:00.020Z</when>
+<when>2026-12-08T12:20:01.200Z</when>
+<when>2026-12-08T12:20:02.470Z</when>
+<when>2026-12-08T12:20:03.670Z</when>
+<when>2026-12-08T12:20:04.860Z</when>
+<when>2026-12-08T12:20:05.780Z</when>
+<when>2026-12-08T12:20:06.650Z</when>
+<when>2026-12-08T12:20:07.660Z</when>
+<when>2026-12-08T12:20:08.600Z</when>
+<when>2026-12-08T12:20:09.500Z</when>
+<when>2026-12-08T12:20:10.540Z</when>
+<when>2026-12-08T12:20:11.350Z</when>
+<when>2026-12-08T12:20:12.310Z</when>
+<when>2026-12-08T12:20:13.460Z</when>
+<when>2026-12-08T12:20:15.120Z</when>
+<when>2026-12-08T12:20:16.100Z</when>
+<when>2026-12-08T12:20:17.300Z</when>
+<when>2026-12-08T12:20:18.250Z</when>
+<when>2026-12-08T12:20:21.160Z</when>
+<when>2026-12-08T12:20:24.370Z</when>
+<when>2026-12-08T12:20:27.510Z</when>
+<when>2026-12-08T12:20:30.120Z</when>
+<when>2026-12-08T12:20:34.030Z</when>
+<when>2026-12-08T12:20:36.640Z</when>
+<when>2026-12-08T12:20:38.950Z</when>
+<when>2026-12-08T12:20:41.690Z</when>
+<when>2026-12-08T12:20:43.920Z</when>
+<when>2026-12-08T12:20:46.720Z</when>
+<when>2026-12-08T12:20:49.140Z</when>
+<when>2026-12-08T12:20:51.620Z</when>
+<when>2026-12-08T12:20:53.780Z</when>
+<when>2026-12-08T12:20:55.830Z</when>
+<when>2026-12-08T12:20:58.670Z</when>
+<gx:coord>-80.301054 25.800728 -45.7</gx:coord>
+<gx:coord>-80.300912 25.800728 -45.7</gx:coord>
+<gx:coord>-80.300199 25.800752 -45.7</gx:coord>
+<gx:coord>-80.295308 25.800957 -45.7</gx:coord>
+<gx:coord>-80.287205 25.801298 -45.7</gx:coord>
+<gx:coord>-80.274556 25.801849 22.9</gx:coord>
+<gx:coord>-80.273539 25.801895 38.1</gx:coord>
+<gx:coord>-80.272695 25.80195 53.3</gx:coord>
+<gx:coord>-80.271814 25.801997 61</gx:coord>
+<gx:coord>-80.270894 25.802078 76.2</gx:coord>
+<gx:coord>-80.267098 25.802323 137.2</gx:coord>
+<gx:coord>-80.265232 25.802416 167.6</gx:coord>
+<gx:coord>-80.264766 25.802462 175.3</gx:coord>
+<gx:coord>-80.263367 25.802536 198.1</gx:coord>
+<gx:coord>-80.2624 25.802582 213.4</gx:coord>
+<gx:coord>-80.261449 25.802602 228.6</gx:coord>
+<gx:coord>-80.260518 25.802673 243.8</gx:coord>
+<gx:coord>-80.259635 25.802695 259.1</gx:coord>
+<gx:coord>-80.258755 25.802742 274.3</gx:coord>
+<gx:coord>-80.257823 25.802765 281.9</gx:coord>
+<gx:coord>-80.256907 25.802811 297.2</gx:coord>
+<gx:coord>-80.25606 25.802835 312.4</gx:coord>
+<gx:coord>-80.255127 25.802881 320</gx:coord>
+<gx:coord>-80.25435 25.802881 327.7</gx:coord>
+<gx:coord>-80.253417 25.802928 342.9</gx:coord>
+<gx:coord>-80.252588 25.802928 350.5</gx:coord>
+<gx:coord>-80.251719 25.802994 358.1</gx:coord>
+<gx:coord>-80.250826 25.803021 365.8</gx:coord>
+<gx:coord>-80.249893 25.803021 373.4</gx:coord>
+<gx:coord>-80.248515 25.803085 381</gx:coord>
+<gx:coord>-80.247405 25.803161 388.6</gx:coord>
+<gx:coord>-80.246317 25.803161 396.2</gx:coord>
+<gx:coord>-80.245412 25.803223 403.9</gx:coord>
+<gx:coord>-80.244446 25.803268 411.5</gx:coord>
+<gx:coord>-80.243519 25.8033 419.1</gx:coord>
+<gx:coord>-80.242564 25.803314 426.7</gx:coord>
+<gx:coord>-80.241597 25.80336 434.3</gx:coord>
+<gx:coord>-80.240682 25.803406 434.3</gx:coord>
+<gx:coord>-80.239736 25.80344 442</gx:coord>
+<gx:coord>-80.238749 25.803497 449.6</gx:coord>
+<gx:coord>-80.23763 25.803543 457.2</gx:coord>
+<gx:coord>-80.236056 25.80358 464.8</gx:coord>
+<gx:coord>-80.234934 25.803635 472.4</gx:coord>
+<gx:coord>-80.23388 25.803673 480.1</gx:coord>
+<gx:coord>-80.232747 25.803726 487.7</gx:coord>
+<gx:coord>-80.22963 25.803859 510.5</gx:coord>
+<gx:coord>-80.225983 25.804001 533.4</gx:coord>
+<gx:coord>-80.222524 25.804138 548.6</gx:coord>
+<gx:coord>-80.219629 25.804231 563.9</gx:coord>
+<gx:coord>-80.214965 25.804417 586.7</gx:coord>
+<gx:coord>-80.211907 25.804557 602</gx:coord>
+<gx:coord>-80.2093 25.804642 617.2</gx:coord>
+<gx:coord>-80.205844 25.80479 640.1</gx:coord>
+<gx:coord>-80.202994 25.80493 662.9</gx:coord>
+<gx:coord>-80.199687 25.805191 685.8</gx:coord>
+<gx:coord>-80.196464 25.805581 708.7</gx:coord>
+<gx:coord>-80.19338 25.806198 731.5</gx:coord>
+<gx:coord>-80.190786 25.806885 754.4</gx:coord>
+<gx:coord>-80.188121 25.807769 777.2</gx:coord>
+<gx:coord>-80.184835 25.809082 800.1</gx:coord>
+</gx:Track>
+</Placemark>
+</Document>
+</kml>

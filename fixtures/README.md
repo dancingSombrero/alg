@@ -28,6 +28,14 @@ bucket `7d`, including the `./traces/7d/` directory entry that marks the bucket
 start. **Header blocks are byte-exact; all member data is zeroed** (it belonged
 to other aircraft). Use it for header parsing and bucket-walk tests.
 
+## `golden/`
+
+Expected export output (`golden/export/single/`): the manifest, licence notice
+and track files for N3731T, 2026-12-08 12:18–12:21 UTC, built from
+`traces/2026-12-08_prod_a4417d.json.gz`. Derived from adsb.lol data (ODbL 1.0).
+Regenerate with `ALG_UPDATE_GOLDEN=1 cargo test -p alg-core --lib export` and
+review the diff.
+
 ## Aircraft DB slice (not committed)
 
 A 34-row slice of `wiedehopf/tar1090-db` (`aircraft.csv.gz`, branch `csv`) is
