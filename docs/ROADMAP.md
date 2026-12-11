@@ -94,6 +94,15 @@ Branches, in dependency order:
 
 Exit check: from fixtures only, render (a) the one-page PDF for N3731T, 2026-12-08 16:00–20:00 UTC (green, one leg), and (b) the combined PDF for N3731T with three windows: 2026-12-08 16:00–20:00 (green), 2026-12-08 13:00–15:00 (amber, clipped both ends) and 2026-12-01 13:30–2026-12-02 00:00 (green, two legs, ~7 h airborne). Both are sent to the user, who reviews and approves them; the approval is recorded here.
 
+Exit check run (2026-12-11, local `main` at `d284b39`): `scripts/report.ps1` rendered both from the fixtures via `alg report` (America/New_York, so the pages show local and UTC times) and headless Edge, into `.cache/report/`:
+
+| PDF | Pages | Windows (local, EST) | Result |
+|---|---|---|---|
+| `N3731T_single.pdf` | 1, unnumbered | 12-08 11:00–15:00 | green, 1 leg |
+| `N3731T_combined.pdf` | 4: summary, then one per window, "Page N of 4" centred in the bottom margin | 12-08 11:00–15:00; 12-08 08:00–10:00; 12-01 08:30–19:00 | green, 1 leg; amber, clipped both ends; green, 2 legs |
+
+The user reviewed and approved both on 2026-12-11, after two requested changes made on the way: the printed pages call a window a *flight* (`p3/report-flights`), and the page number moved from the footer line to the centre of the bottom margin (`p3/report-page-number`).
+
 ### P4) GUI
 Aircraft input with live resolution, time-window rows with IANA zone pickers and validation (including DST edge cases), progress bars driven by core progress events (stages, colours, tooltips), and per-row and combined Page/Archive actions. Wired to the real core.
 Exit: end-to-end generation from the GUI for single and multiple windows.
