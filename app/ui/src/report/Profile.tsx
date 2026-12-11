@@ -273,7 +273,9 @@ export default function Profile({ w }: { w: WindowReport }) {
       </div>
       <div className="chart" ref={spd} />
       <div className="axis-note">
-        Local time, {w.start.abbreviation} ({w.tick_zone})
+        {w.tick_zone === "UTC"
+          ? "Time, UTC"
+          : `Local time, ${w.start.abbreviation} (${w.tick_zone})`}
       </div>
     </section>
   );
