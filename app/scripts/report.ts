@@ -104,6 +104,10 @@ function launch(browser: string, profile: string): Promise<{ proc: ChildProcess;
       "--no-first-run",
       "--no-default-browser-check",
       "--disable-extensions",
+      "--disable-background-mode",
+      // Edge otherwise relaunches itself under a compatibility layer: a second
+      // headless browser on the same profile that is never closed.
+      "--edge-skip-compat-layer-relaunch",
       "--remote-debugging-port=0",
       `--user-data-dir=${profile}`,
       "about:blank",
@@ -206,7 +210,17 @@ async function printPdf(htmlPath: string, pdfPath: string, paper: keyof typeof P
     );
     writeFileSync(pdfPath, Buffer.from(data, "base64"));
   } finally {
+    // Browser.close, then wait for the exit; a kill is the fallback (a killed
+    // browser's helpers can outlive it and lock the profile).
+    await Promise.race([
+      cdp.send("Browser.close").catch(() => {}),
+      new Promise((r) => setTimeout(r, 5_000)),
+    ]);
     cdp.close();
+    await Promise.race([
+      new Promise((r) => (proc.exitCode !== null ? r(null) : proc.once("exit", r))),
+      new Promise((r) => setTimeout(r, 10_000)),
+    ]);
     proc.kill();
     await new Promise((r) => setTimeout(r, 500));
     rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
