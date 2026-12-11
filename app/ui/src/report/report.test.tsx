@@ -1,0 +1,106 @@
+import { render, screen, within } from "@testing-library/react";
+import single from "../../../../fixtures/golden/report/single.json";
+import combined from "../../../../fixtures/golden/report/combined.json";
+import ReportDocument from "./ReportDocument";
+import { parseReport, type Series } from "./model";
+import { breaks, positionAt, runs, tickText, BREAK_MS } from "./segments";
+import { rampAt, timeColour } from "./timeColour";
+import { duration, feet } from "./format";
+
+describe("report page", () => {
+  it("renders the header, summary, legs and sources of a single report", async () => {
+    const report = parseReport(single);
+    render(<ReportDocument report={report} tiles="none" />);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      "N3731T (a4417d) · B738 BOEING 737-800",
+    );
+    expect(screen.getByText(/2026-12-08 07:18 EST – 07:21 EST/)).toBeInTheDocument();
+    expect(screen.getByText(/2026-12-08 12:18 – 12:21 UTC/)).toBeInTheDocument();
+    expect(screen.getByText(/generated 2026-12-10 14:30 EST/)).toBeInTheDocument();
+    expect(screen.getByText("1 warning")).toBeInTheDocument();
+    expect(screen.getByText(/window ends while the aircraft is airborne/)).toBeInTheDocument();
+    const legs = screen.getByRole("table");
+    expect(within(legs).getByText("L1")).toBeInTheDocument();
+    expect(within(legs).getByText("2,625 ft")).toBeInTheDocument();
+    const sha = report.windows[0]!.sources[0]!.trace!.sha256;
+    expect(screen.getByText(sha)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "v2026.12.08-planes-readsb-prod-0" })).toHaveAttribute(
+      "href",
+      "https://github.com/adsblol/globe_history_2026/releases/tag/v2026.12.08-planes-readsb-prod-0",
+    );
+    expect(
+      screen.getByText(/Contains data from adsb.lol, made available under ODbL 1.0./),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Relevant dataset can be furnished upon request.")).toBeInTheDocument();
+    // The profile draws its two panels.
+    expect(document.querySelectorAll(".profile svg").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("renders one page per window and reports ready", async () => {
+    render(<ReportDocument report={parseReport(combined)} tiles="none" />);
+    expect(document.querySelectorAll("article.page")).toHaveLength(2);
+    expect(screen.getAllByText(/window \d of 2/)).toHaveLength(2);
+    expect(document.body.dataset.ready).toBe("1");
+  });
+
+  it("rejects a model of another format", () => {
+    expect(() => parseReport({ format: "alg-archive/1" })).toThrow(/not a report model/);
+    expect(() => parseReport({ format: "alg-report/1", windows: [] })).toThrow(/no windows/);
+  });
+});
+
+function series(t: number[], leg: number[]): Series {
+  return {
+    t,
+    leg,
+    lat: t.map((_, i) => i),
+    lon: t.map((_, i) => -i),
+    alt_baro: t.map(() => 1000),
+    alt_geom: t.map(() => null),
+    gs: t.map(() => 100),
+    ias: t.map(() => null),
+    airborne: t.map(() => true),
+  };
+}
+
+describe("segments", () => {
+  const s = series([0, 1000, 2000, 2000 + BREAK_MS + 1, 3e6, 3e6 + 1000], [1, 1, 1, 1, 2, 2]);
+  it("splits runs at gaps and leg changes", () => {
+    expect(runs(s)).toEqual([
+      [0, 2],
+      [3, 3],
+      [4, 5],
+    ]);
+    expect(breaks(s)).toEqual([[2, 3]]);
+  });
+  it("interpolates positions inside runs only", () => {
+    expect(positionAt(s, 500)).toEqual([0.5, -0.5]);
+    expect(positionAt(s, 1000)).toEqual([1, -1]);
+    expect(positionAt(s, 100_000)).toBeNull();
+    expect(positionAt(s, -1)).toBeNull();
+  });
+  it("labels ticks with the date where it shows", () => {
+    expect(tickText({ ms: 0, label: "00:00", date: "2026-12-02" })).toBe("00:00\n2026-12-02");
+    expect(tickText({ ms: 0, label: "02:00", date: null })).toBe("02:00");
+  });
+});
+
+describe("time colour", () => {
+  it("runs light to dark over the window and clamps", () => {
+    expect(rampAt(0)).toBe("#6aabf1");
+    expect(rampAt(1)).toBe("#0e3d7e");
+    expect(rampAt(-3)).toBe("#6aabf1");
+    expect(rampAt(Number.NaN)).toBe("#6aabf1");
+    const c = timeColour(1000, 2000);
+    expect(c(2000)).toBe("#0e3d7e");
+  });
+});
+
+describe("format", () => {
+  it("formats feet and durations", () => {
+    expect(feet(37025)).toBe("37,025 ft");
+    expect(feet(null)).toBe("–");
+    expect(duration(177)).toBe("2 h 57 min");
+    expect(duration(1.7)).toBe("2 min");
+  });
+});

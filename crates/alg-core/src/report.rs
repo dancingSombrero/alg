@@ -558,7 +558,10 @@ pub fn report_as(
             version: crate::VERSION,
         },
         generated_at,
-        generated_local: local_line(generated_at, &tz),
+        generated_local: generated_at
+            .to_zoned_datetime(tz)
+            .strftime("%Y-%m-%d %H:%M %Z")
+            .to_string(),
         aircraft: aircraft(first.aircraft, header.as_ref()),
         windows: windows
             .iter()
