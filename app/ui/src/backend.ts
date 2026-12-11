@@ -1,0 +1,57 @@
+// What the form needs from the Rust side. The app uses the Tauri commands;
+// tests pass a fake. Outside Tauri (vite dev in a browser) every call fails,
+// and the form says the core is not connected.
+
+import * as tauri from "./tauri";
+import type {
+  AircraftInfo,
+  AppInfo,
+  DbInfo,
+  JobEvent,
+  Row,
+  WindowCheck,
+  WindowInput,
+  WindowResult,
+} from "./tauri";
+
+export interface Backend {
+  connected: boolean;
+  appInfo(): Promise<AppInfo>;
+  listZones(): Promise<string[]>;
+  aircraftDbStatus(): Promise<DbInfo>;
+  /** Calls `f` on each change; returns an unsubscribe function. */
+  onAircraftDb(f: (d: DbInfo) => void): Promise<() => void>;
+  resolveAircraft(input: string): Promise<AircraftInfo>;
+  checkWindow(input: WindowInput): Promise<WindowCheck>;
+  generate(aircraft: string, rows: Row[], onEvent: (e: JobEvent) => void): Promise<WindowResult[]>;
+  forgetRow(id: number): Promise<void>;
+  saveArchive(ids: number[], combined: boolean): Promise<string | null>;
+}
+
+const notConnected = () => Promise.reject(new Error("the core is not connected"));
+
+export const tauriBackend: Backend = tauri.isTauri()
+  ? {
+      connected: true,
+      appInfo: tauri.appInfo,
+      listZones: tauri.listZones,
+      aircraftDbStatus: tauri.aircraftDbStatus,
+      onAircraftDb: tauri.onAircraftDb,
+      resolveAircraft: tauri.resolveAircraft,
+      checkWindow: tauri.checkWindow,
+      generate: tauri.generate,
+      forgetRow: tauri.forgetRow,
+      saveArchive: tauri.saveArchive,
+    }
+  : {
+      connected: false,
+      appInfo: notConnected,
+      listZones: notConnected,
+      aircraftDbStatus: notConnected,
+      onAircraftDb: () => Promise.resolve(() => {}),
+      resolveAircraft: notConnected,
+      checkWindow: notConnected,
+      generate: notConnected,
+      forgetRow: () => Promise.resolve(),
+      saveArchive: notConnected,
+    };
