@@ -117,7 +117,18 @@ function bytes(n: number): string {
 
 type PageNo = { n: number; of: number } | null;
 
-function Sources({ report, w, page }: { report: Report; w: WindowReport; page: PageNo }) {
+/** The page number, centred in the bottom margin: on screen this element
+ * (below the page box), in print the `numbered` page's margin box. */
+export function PageNumber({ page }: { page: PageNo }) {
+  if (!page) return null;
+  return (
+    <div className="page-no">
+      Page {page.n} of {page.of}
+    </div>
+  );
+}
+
+function Sources({ report, w }: { report: Report; w: WindowReport }) {
   return (
     <footer className="sources">
       <h2>Data sources</h2>
@@ -150,7 +161,6 @@ function Sources({ report, w, page }: { report: Report; w: WindowReport; page: P
       <p className="tool">
         {report.tool.name} {report.tool.version} · flight {w.number}
         {report.kind === "combined" && ` of ${report.windows.length}`}
-        {page && ` · page ${page.n} of ${page.of}`}
       </p>
     </footer>
   );
@@ -168,13 +178,20 @@ export default function WindowPage({
   page?: PageNo;
 }) {
   return (
-    <article className="page" data-window={w.number} data-page={page?.n ?? 1}>
-      <Header report={report} w={w} />
-      <Summary w={w} />
-      <MapView w={w} tiles={tiles} />
-      <TimeKey w={w} />
-      <Profile w={w} />
-      <Sources report={report} w={w} page={page} />
-    </article>
+    <>
+      <article
+        className={page ? "page numbered" : "page"}
+        data-window={w.number}
+        data-page={page?.n ?? 1}
+      >
+        <Header report={report} w={w} />
+        <Summary w={w} />
+        <MapView w={w} tiles={tiles} />
+        <TimeKey w={w} />
+        <Profile w={w} />
+        <Sources report={report} w={w} />
+      </article>
+      <PageNumber page={page} />
+    </>
   );
 }

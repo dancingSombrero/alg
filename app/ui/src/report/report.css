@@ -5,6 +5,23 @@
   margin: 0.4in;
 }
 
+/* Pages of a combined report: the page number centred in the bottom margin
+   (each .page is exactly one printed page, so the counters match the plan). */
+@page numbered {
+  @bottom-center {
+    content: "Page " counter(page) " of " counter(pages);
+    font-family:
+      "Segoe UI",
+      system-ui,
+      -apple-system,
+      "Helvetica Neue",
+      Arial,
+      sans-serif;
+    font-size: 8pt;
+    color: #666666;
+  }
+}
+
 :root {
   --ink: #191919;
   --ink-2: #666666;
@@ -57,6 +74,23 @@ body {
   overflow: hidden;
 }
 
+.page.numbered {
+  page: numbered;
+}
+
+/* On screen, the page number sits centred below the page box, in the white
+   margin its shadow draws. */
+.page-no {
+  width: 7.4in;
+  height: 0.3in;
+  margin: -0.3in auto 0.3in;
+  position: relative;
+  text-align: center;
+  line-height: 0.3in;
+  font-size: 8pt;
+  color: var(--ink-2);
+}
+
 @media print {
   html,
   body {
@@ -70,8 +104,11 @@ body {
     box-shadow: none;
     break-after: page;
   }
-  .page:last-child {
+  .page:last-of-type {
     break-after: auto;
+  }
+  .page-no {
+    display: none;
   }
 }
 

@@ -35,6 +35,9 @@ describe("report page", () => {
     expect(screen.getByText("Relevant dataset can be furnished upon request.")).toBeInTheDocument();
     // The profile draws its two panels.
     expect(document.querySelectorAll(".profile svg").length).toBeGreaterThanOrEqual(2);
+    // One page: no page number.
+    expect(document.querySelector(".page-no")).toBeNull();
+    expect(document.querySelector(".page.numbered")).toBeNull();
   });
 
   it("renders a summary page, then one page per window, and reports ready", async () => {
@@ -50,8 +53,16 @@ describe("report page", () => {
     expect(within(body[0]!).getAllByRole("cell").at(-1)).toHaveTextContent("2");
     expect(within(body[1]!).getAllByRole("cell").at(-1)).toHaveTextContent("3");
     expect(within(body[0]!).getByText("25.8007° N, 80.3011° W")).toBeInTheDocument();
-    expect(screen.getAllByText(/flight \d of 2 · page \d of 3/)).toHaveLength(2);
-    expect(summary.getByText(/page 1 of 3/)).toBeInTheDocument();
+    expect(screen.getAllByText(/flight \d of 2$/)).toHaveLength(2);
+    // The page number follows each page, centred in its bottom margin.
+    const numbers = [...pages].map((p) => p.nextElementSibling);
+    expect(numbers.map((n) => n?.className)).toEqual(["page-no", "page-no", "page-no"]);
+    expect(numbers.map((n) => n?.textContent)).toEqual([
+      "Page 1 of 3",
+      "Page 2 of 3",
+      "Page 3 of 3",
+    ]);
+    expect([...pages].every((p) => p.classList.contains("numbered"))).toBe(true);
     expect(document.body.dataset.ready).toBe("1");
   });
 
