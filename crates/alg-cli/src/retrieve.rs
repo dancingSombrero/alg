@@ -1,5 +1,5 @@
 //! `alg releases` and `alg trace`: run retrieval for one UTC day by hand. The full
-//! `alg fetch` (windows, analysis, export) comes in P2 `p2/cli-fetch`.
+//! pipeline (windows, analysis, export) is `alg fetch`.
 
 use std::path::PathBuf;
 
@@ -22,7 +22,7 @@ pub fn parse_choice(s: &str) -> anyhow::Result<SourceChoice> {
     })
 }
 
-fn reporter() -> (Reporter, tokio::task::JoinHandle<()>) {
+pub fn reporter() -> (Reporter, tokio::task::JoinHandle<()>) {
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     let printer = tokio::spawn(async move {
         while let Some(p) = rx.recv().await {

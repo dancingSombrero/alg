@@ -11,6 +11,7 @@ use clap::{Parser, Subcommand};
 
 mod analyse;
 mod dev;
+mod fetch;
 mod retrieve;
 
 #[derive(Parser)]
@@ -78,6 +79,11 @@ enum Command {
         #[arg(long)]
         to_tz: Option<String>,
     },
+    /// Retrieve, analyse and archive an aircraft's track over one or more windows.
+    ///
+    /// Exit status: 0 every window has an archive; 3 some window has no data;
+    /// 4 some window could not be retrieved; 1 other errors; 2 bad arguments.
+    Fetch(fetch::FetchArgs),
     /// List the releases for a UTC day, and which would be used.
     Releases {
         /// UTC day, YYYY-MM-DD.
@@ -194,6 +200,13 @@ async fn main() -> anyhow::Result<()> {
                 jiff::Timestamp::now(),
             )?;
             analyse::run(&traces, &w)
+        }
+        Command::Fetch(args) => {
+            let code = fetch::run(open_cache(cli.cache_dir.as_deref())?, args).await?;
+            if code != fetch::EXIT_OK {
+                std::process::exit(i32::from(code));
+            }
+            Ok(())
         }
         Command::Releases { day, source } => {
             retrieve::releases(open_cache(cli.cache_dir.as_deref())?, day, source).await

@@ -199,6 +199,14 @@ Implementation (`alg_core::export`, P2 `p2/export`):
 The core is also exposed as a command-line tool for headless and batch use, and for testing, e.g.:
 `alg fetch --reg N12345 --from "2026-02-20 14:00" --to "2026-02-20 18:00" --tz America/New_York --out ./out`
 
+Implementation (`alg_core::fetch` and `alg fetch`, P2 `p2/cli-fetch`):
+- **Pipeline** (`alg_core::fetch`, shared with the Tauri shell): `fetch_days` retrieves every UTC day the windows cover, **once** across all windows, one day after another (each day's range requests run concurrently). A failed day does not stop the others. `assemble` then builds each window from the days it covers: the sources day by day in priority order (prod, staging, mlatonly), the traces merged before the analysis (so legs and gaps run across midnight), the registration check against the first trace that disagrees, prod against staging only over days that have both, and the fallback-used days. Any covered day that failed (no release, network, throttling) makes the window an **error**. A day with no trace for the aircraft is simply empty. Only green and amber windows get an archive: red has no points to export.
+- **Arguments:** `--reg` or `--hex`; `--from`/`--to` repeated for several windows, paired in order; `--tz` (required) and `--to-tz` for the ends; `--fold earlier|later` and `--to-fold` for a local time that occurs twice when DST ends (an ambiguous bound is an error that names the flag); `--source best|prod|staging|mlatonly|test` or `--merge`; `--no-fallback`; `--out DIR`; `--json` for a machine-readable summary on stdout instead of the archive paths.
+- **Output files:** `<label>_<start>_<end>.zip` per window, with UTC bounds as `YYYYMMDDTHHMMZ` (UTC, so file names never depend on the zone or DST); with two or more archived windows also `<label>_<earliest start>_<latest end>_combined.zip`. The label is the registration (as entered, else from the aircraft DB) or the hex, upper-case, with anything but letters, digits and `-` replaced by `_`. Existing files are overwritten (written atomically). The generation time is truncated to the second.
+- **Progress** goes to stderr: the resolution and the UTC days, each day's stages and transfer totals, the run's totals, then one line per window (local and UTC bounds, status, summary) and its warnings. Stdout carries only the archive paths, or the `--json` summary.
+- **Exit status:** 0 when every window has an archive (green or amber); 3 when some window has no data (red) and none failed; 4 when some window could not be retrieved (error); 1 for other errors (bad window, unknown aircraft, I/O); 2 for bad arguments (clap). Amber is not an error: its warnings are in the output and the manifest.
+- **Tests:** `assemble` on fixtures (one leg, failed and missing days, absent traces across midnight, merge-mode de-duplication and disagreement, fallback and registration warnings), and an ignored end-to-end test of the binary, `crates/alg-cli/tests/fetch_live.rs`, which runs the P2 exit check and verifies every hash in the zips.
+
 ## Code
 
 ### Language and architecture
@@ -266,7 +274,7 @@ Changes from the outline above, learned while building it:
 - **Fallback.** Streams the parts in order through a tar walker that keeps only the wanted member and stops after the target bucket. It records that bucket in the index. It reports an amber warning ("probing failed …; streaming the full release").
 - **Trace cache.** A found member is checked to parse as a trace of the wanted address before it is written to `traces/<day>/<tag>/<hex>.json.gz`. Whether the address is absent is answered by the index, not by a marker file.
 - **Progress.** `alg_core::progress::Progress` (`Stage` per day and release: resolving, opening, indexing, locating, fetching, fallback, done; `Transfer` totals; `Warning`) over an unbounded tokio channel. `Reporter::none()` discards it.
-- **CLI.** `alg releases <day> [--source …]` and `alg trace <aircraft> --day <day> [--source …] [--no-fallback] [--out DIR]` run one day by hand; `alg fetch` comes with `p2/cli-fetch`.
+- **CLI.** `alg releases <day> [--source …]` and `alg trace <aircraft> --day <day> [--source …] [--no-fallback] [--out DIR]` run one day by hand; `alg fetch` runs the whole pipeline (see "CLI").
 
 P2 measurements (2026-12-10, home connection, cold cache, defaults):
 
