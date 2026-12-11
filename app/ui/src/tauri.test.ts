@@ -54,7 +54,7 @@ describe("command wrappers", () => {
     expect(events.map((e) => e.event)).toEqual(["progress", "finished"]);
   });
 
-  it("saves HTML by injecting the model into the standalone template", async () => {
+  it("saves HTML and PDF from the standalone template with the model injected", async () => {
     const template =
       '<html><head><title>x</title></head><body><script type="application/json" id="alg-report"></script></body></html>';
     vi.stubGlobal(
@@ -66,8 +66,9 @@ describe("command wrappers", () => {
       calls.push([cmd, args as Record<string, unknown>]);
       if (cmd === "report_model")
         return { model: { aircraft: { title: "N3731T <a4417d>" } }, stem: "N3731T_x_combined" };
-      if (cmd === "save_html") return "C:\\out\\N3731T_x_combined.html";
-      if (cmd === "save_pdf") return "C:\\out\\a.pdf";
+      if (cmd === "save_html") return { path: "C:\\out\\N3731T_x_combined.html", warning: null };
+      if (cmd === "save_pdf")
+        return { path: "C:\\out\\a.pdf", warning: "some map tiles did not load" };
       return null;
     });
     expect(await saveReport([2, 1], true, "html")).toBe("C:\\out\\N3731T_x_combined.html");
@@ -81,7 +82,11 @@ describe("command wrappers", () => {
     );
     expect(html).toContain("<title>N3731T &lt;a4417d> · track log</title>");
 
-    expect(await saveReport([1], false, "pdf")).toBe("C:\\out\\a.pdf");
-    expect(calls[2]).toEqual(["save_pdf", { ids: [1], combined: false }]);
+    expect(await saveReport([1], false, "pdf")).toBe(
+      "C:\\out\\a.pdf (some map tiles did not load)",
+    );
+    expect(calls[2]).toEqual(["report_model", { ids: [1], combined: false }]);
+    expect(calls[3]![0]).toBe("save_pdf");
+    expect(calls[3]![1].contents).toBe(html);
   });
 });

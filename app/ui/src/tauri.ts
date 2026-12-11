@@ -143,23 +143,30 @@ export interface ReportOut {
 export const reportModel = (ids: number[], combined: boolean) =>
   invoke<ReportOut>("report_model", { ids, combined });
 
-/** Prints the report of `ids` to a PDF the user picks (Windows); elsewhere opens the print dialog. */
-export const savePdf = (ids: number[], combined: boolean) =>
-  invoke<string | null>("save_pdf", { ids, combined });
+/** A saved report, opened in the system's viewer; `warning` if something was off. */
+export interface Saved {
+  path: string;
+  warning: string | null;
+}
 
+/** Prints a standalone report page to a PDF the user picks (headless Edge/Chrome), then opens it. */
+export const savePdf = (stem: string, contents: string) =>
+  invoke<Saved | null>("save_pdf", { stem, contents });
+
+/** Saves a standalone report page where the user picks, then opens it in the browser. */
 export const saveHtml = (stem: string, contents: string) =>
-  invoke<string | null>("save_html", { stem, contents });
+  invoke<Saved | null>("save_html", { stem, contents });
 
 /** The standalone report template the build puts beside the app (vite.config.ts). */
 export const STANDALONE_TEMPLATE = "./report-standalone.html";
 
-/** Saves a row's report page, or the combined report of `ids`, as PDF or HTML. */
+/** Saves a row's report page, or the combined report of `ids`, as PDF or HTML,
+ * and opens it in the system's viewer. Returns what to tell the user. */
 export async function saveReport(
   ids: number[],
   combined: boolean,
   format: ReportFormat,
 ): Promise<string | null> {
-  if (format === "pdf") return savePdf(ids, combined);
   const [{ model, stem }, template] = await Promise.all([
     reportModel(ids, combined),
     fetch(STANDALONE_TEMPLATE).then((r) => {
@@ -167,7 +174,10 @@ export async function saveReport(
       return r.text();
     }),
   ]);
-  return saveHtml(stem, injectModel(template, model, "osm"));
+  const page = injectModel(template, model, "osm");
+  const saved = await (format === "pdf" ? savePdf : saveHtml)(stem, page);
+  if (!saved) return null;
+  return saved.warning ? `${saved.path} (${saved.warning})` : saved.path;
 }
 
 /** Calls `f` whenever the aircraft DB's state changes. */

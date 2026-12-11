@@ -1,65 +1,316 @@
-//! Printing a report window to PDF. On Windows, WebView2's `PrintToPdf`
-//! (Letter, 0.4 in margins, backgrounds, no browser header or footer, so the
-//! page's own CSS page numbers apply); elsewhere the system print dialog.
+//! Printing a standalone report page to PDF with headless Edge or Chrome,
+//! driven over the DevTools protocol, as `npm run report` does (P3): load
+//! the page, wait for `data-ready`, then `Page.printToPDF` on Letter with
+//! 0.4 in margins, backgrounds and no browser header or footer, so the
+//! page's own CSS page numbers apply. Chromium is also WebView2's engine, so
+//! the PDF matches the page the app shows.
 
-#[cfg(windows)]
-use std::path::PathBuf;
+use std::io::{BufRead, BufReader};
+use std::net::TcpStream;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
-/// Prints `wv` to `path`; `done` gets the outcome (once).
-#[cfg(windows)]
-#[allow(unsafe_code)]
-pub fn print_to_pdf(
-    wv: tauri::webview::PlatformWebview,
-    path: PathBuf,
-    done: impl FnOnce(Result<(), String>) + Send + 'static,
-) {
-    use std::sync::{Arc, Mutex};
-    use webview2_com::Microsoft::Web::WebView2::Win32::{
-        COREWEBVIEW2_PRINT_ORIENTATION_PORTRAIT, ICoreWebView2_7, ICoreWebView2Environment6,
-    };
-    use webview2_com::PrintToPdfCompletedHandler;
-    use windows::core::{HSTRING, Interface};
+use base64::Engine;
+use serde_json::{Value, json};
+use tungstenite::{Message, WebSocket};
 
-    let done = Arc::new(Mutex::new(Some(done)));
-    let finish = {
-        let done = done.clone();
-        move |r: Result<(), String>| {
-            if let Some(f) = done.lock().ok().and_then(|mut d| d.take()) {
-                f(r);
+const START_TIMEOUT: Duration = Duration::from_secs(30);
+const READY_TIMEOUT: Duration = Duration::from_secs(90);
+const READ_TIMEOUT: Duration = Duration::from_secs(120);
+const MARGIN_IN: f64 = 0.4;
+
+/// How the print went.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Printed {
+    /// Some map tiles did not load in time; the maps have gaps.
+    pub tiles_incomplete: bool,
+}
+
+/// Candidate browsers, in order: `$ALG_BROWSER`, else Edge, then Chrome or
+/// Chromium in their usual places.
+pub fn browsers() -> Vec<PathBuf> {
+    if let Some(b) = std::env::var_os("ALG_BROWSER").filter(|b| !b.is_empty()) {
+        return vec![PathBuf::from(b)];
+    }
+    let env_dir =
+        |k: &str, d: &str| std::env::var_os(k).map_or_else(|| PathBuf::from(d), PathBuf::from);
+    let pf = env_dir("ProgramFiles", r"C:\Program Files");
+    let pf86 = env_dir("ProgramFiles(x86)", r"C:\Program Files (x86)");
+    let mut c = vec![
+        pf86.join(r"Microsoft\Edge\Application\msedge.exe"),
+        pf.join(r"Microsoft\Edge\Application\msedge.exe"),
+        pf.join(r"Google\Chrome\Application\chrome.exe"),
+        pf86.join(r"Google\Chrome\Application\chrome.exe"),
+    ];
+    if let Some(l) = std::env::var_os("LOCALAPPDATA") {
+        c.push(PathBuf::from(l).join(r"Google\Chrome\Application\chrome.exe"));
+    }
+    c.extend(
+        [
+            "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "/Applications/Chromium.app/Contents/MacOS/Chromium",
+            "/usr/bin/microsoft-edge",
+            "/usr/bin/google-chrome",
+            "/usr/bin/chromium",
+            "/usr/bin/chromium-browser",
+        ]
+        .map(PathBuf::from),
+    );
+    c.retain(|p| p.is_file());
+    c
+}
+
+/// Prints the page at `html` (a standalone report file) to `pdf`. `work` is
+/// a scratch directory for the browser profiles.
+pub fn print(html: &Path, pdf: &Path, work: &Path, user_agent: &str) -> Result<Printed, String> {
+    let candidates = browsers();
+    if candidates.is_empty() {
+        return Err(
+            "no Edge or Chrome found to print the PDF; install one or set ALG_BROWSER".into(),
+        );
+    }
+    let mut errors = Vec::new();
+    for (i, b) in candidates.iter().enumerate() {
+        match Browser::launch(b, &work.join(format!("profile-{i}"))) {
+            Ok(mut browser) => {
+                let r = browser.print(html, pdf, user_agent);
+                browser.stop();
+                return r;
+            }
+            // Some installs hand off to a running instance and exit at once.
+            Err(e) => errors.push(format!("{}: {e}", b.display())),
+        }
+    }
+    Err(format!(
+        "no browser could be started headless ({})",
+        errors.join("; ")
+    ))
+}
+
+struct Browser {
+    child: Child,
+    ws: WebSocket<TcpStream>,
+    next: u64,
+}
+
+fn kill(child: &mut Child) {
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+impl Browser {
+    fn launch(exe: &Path, profile: &Path) -> Result<Self, String> {
+        let mut cmd = Command::new(exe);
+        cmd.args([
+            "--headless=new",
+            "--disable-gpu",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--disable-extensions",
+            "--remote-debugging-port=0",
+        ])
+        .arg(format!("--user-data-dir={}", profile.display()))
+        .arg("about:blank")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+        let stderr = child.stderr.take().ok_or("no stderr")?;
+        let (tx, rx) = mpsc::channel();
+        // Drains stderr to the end, so the browser never blocks on it, and
+        // sends the DevTools address once it appears.
+        std::thread::spawn(move || {
+            let mut tx = Some(tx);
+            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                if let Some(url) = line.strip_prefix("DevTools listening on ") {
+                    if let Some(tx) = tx.take() {
+                        let _ = tx.send(url.trim().to_string());
+                    }
+                }
+            }
+        });
+        let Ok(url) = rx.recv_timeout(START_TIMEOUT) else {
+            kill(&mut child);
+            return Err("it did not start".into());
+        };
+        match connect(&url) {
+            Ok(ws) => Ok(Self { child, ws, next: 1 }),
+            Err(e) => {
+                kill(&mut child);
+                Err(e)
             }
         }
-    };
-    let finish2 = finish.clone();
-    let started = (|| -> windows::core::Result<()> {
-        // SAFETY: COM calls on the webview's own (UI) thread, inside with_webview.
-        unsafe {
-            let core = wv.controller().CoreWebView2()?;
-            let core7: ICoreWebView2_7 = core.cast()?;
-            let env6: ICoreWebView2Environment6 = wv.environment().cast()?;
-            let settings = env6.CreatePrintSettings()?;
-            settings.SetOrientation(COREWEBVIEW2_PRINT_ORIENTATION_PORTRAIT)?;
-            settings.SetPageWidth(8.5)?;
-            settings.SetPageHeight(11.0)?;
-            settings.SetMarginTop(0.4)?;
-            settings.SetMarginBottom(0.4)?;
-            settings.SetMarginLeft(0.4)?;
-            settings.SetMarginRight(0.4)?;
-            settings.SetScaleFactor(1.0)?;
-            settings.SetShouldPrintBackgrounds(true)?;
-            settings.SetShouldPrintHeaderAndFooter(false)?;
-            let handler = PrintToPdfCompletedHandler::create(Box::new(move |err, ok| {
-                finish2(match (err, ok) {
-                    (Ok(()), true) => Ok(()),
-                    (Ok(()), false) => Err("the webview could not print the PDF".into()),
-                    (Err(e), _) => Err(e.to_string()),
-                });
-                Ok(())
-            }));
-            core7.PrintToPdf(&HSTRING::from(path.as_os_str()), &settings, &handler)?;
+    }
+
+    /// Sends a DevTools command and waits for its answer, skipping events.
+    fn send(
+        &mut self,
+        method: &str,
+        params: Value,
+        session: Option<&str>,
+    ) -> Result<Value, String> {
+        let id = self.next;
+        self.next += 1;
+        let mut msg = json!({ "id": id, "method": method, "params": params });
+        if let Some(s) = session {
+            msg["sessionId"] = json!(s);
         }
-        Ok(())
-    })();
-    if let Err(e) = started {
-        finish(Err(e.to_string()));
+        let fail = |e: tungstenite::Error| format!("{method}: {e}");
+        self.ws.send(Message::text(msg.to_string())).map_err(fail)?;
+        loop {
+            let Message::Text(t) = self.ws.read().map_err(fail)? else {
+                continue;
+            };
+            let v: Value = serde_json::from_str(t.as_str()).map_err(|e| e.to_string())?;
+            if v["id"].as_u64() != Some(id) {
+                continue;
+            }
+            if let Some(e) = v.get("error") {
+                return Err(format!(
+                    "{method}: {}",
+                    e["message"].as_str().unwrap_or("failed")
+                ));
+            }
+            return Ok(v["result"].clone());
+        }
+    }
+
+    fn eval(&mut self, expr: &str, session: &str) -> Result<Value, String> {
+        let r = self.send(
+            "Runtime.evaluate",
+            json!({ "expression": expr, "returnByValue": true }),
+            Some(session),
+        )?;
+        Ok(r["result"]["value"].clone())
+    }
+
+    fn print(&mut self, html: &Path, pdf: &Path, user_agent: &str) -> Result<Printed, String> {
+        let r = self.send("Target.createTarget", json!({ "url": "about:blank" }), None)?;
+        let target = r["targetId"].as_str().ok_or("no target")?.to_string();
+        let r = self.send(
+            "Target.attachToTarget",
+            json!({ "targetId": target, "flatten": true }),
+            None,
+        )?;
+        let session = r["sessionId"].as_str().ok_or("no session")?.to_string();
+        // OpenStreetMap's tile policy asks for an identifying User-Agent.
+        self.send(
+            "Network.setUserAgentOverride",
+            json!({ "userAgent": user_agent }),
+            Some(&session),
+        )?;
+        let url = url::Url::from_file_path(html).map_err(|()| "bad report path".to_string())?;
+        self.send(
+            "Page.navigate",
+            json!({ "url": url.as_str() }),
+            Some(&session),
+        )?;
+        let deadline = Instant::now() + READY_TIMEOUT;
+        let ready = loop {
+            let v = self.eval(
+                "document.body ? document.body.dataset.ready || '' : ''",
+                &session,
+            )?;
+            let v = v.as_str().unwrap_or_default().to_string();
+            if !v.is_empty() || Instant::now() >= deadline {
+                break v;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        };
+        match ready.as_str() {
+            "1" => {}
+            "error" => return Err("the report page could not read its data".into()),
+            _ => return Err("the report page did not finish rendering in time".into()),
+        }
+        let tiles = self.eval(
+            "[...document.querySelectorAll('.map')].map(m => m.dataset.tiles || '')",
+            &session,
+        )?;
+        let tiles_incomplete = tiles
+            .as_array()
+            .is_some_and(|a| a.iter().any(|t| t == "incomplete"));
+        let r = self.send(
+            "Page.printToPDF",
+            json!({
+                "printBackground": true,
+                "paperWidth": 8.5,
+                "paperHeight": 11.0,
+                "marginTop": MARGIN_IN,
+                "marginBottom": MARGIN_IN,
+                "marginLeft": MARGIN_IN,
+                "marginRight": MARGIN_IN,
+            }),
+            Some(&session),
+        )?;
+        let data = base64::engine::general_purpose::STANDARD
+            .decode(r["data"].as_str().ok_or("no PDF data")?)
+            .map_err(|e| e.to_string())?;
+        alg_core::cache::write_atomic(pdf, &data).map_err(|e| e.to_string())?;
+        Ok(Printed { tiles_incomplete })
+    }
+
+    fn stop(mut self) {
+        let _ = self.ws.close(None);
+        kill(&mut self.child);
+    }
+}
+
+fn connect(url: &str) -> Result<WebSocket<TcpStream>, String> {
+    let parsed = url::Url::parse(url).map_err(|e| e.to_string())?;
+    let addr = parsed
+        .socket_addrs(|| None)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .next()
+        .ok_or("no DevTools address")?;
+    let stream = TcpStream::connect_timeout(&addr, START_TIMEOUT).map_err(|e| e.to_string())?;
+    stream
+        .set_read_timeout(Some(READ_TIMEOUT))
+        .map_err(|e| e.to_string())?;
+    // A combined report with several maps is a few MB of base64.
+    let config = tungstenite::protocol::WebSocketConfig::default()
+        .max_message_size(Some(512 << 20))
+        .max_frame_size(Some(512 << 20));
+    let (ws, _) = tungstenite::client::client_with_config(url, stream, Some(config))
+        .map_err(|e| e.to_string())?;
+    Ok(ws)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn browsers_lists_only_existing_files() {
+        assert!(browsers().iter().all(|p| p.is_file()));
+    }
+
+    /// Prints a tiny page with the installed browser (opt-in: needs Edge or
+    /// Chrome).
+    #[test]
+    #[ignore]
+    fn prints_a_page() {
+        let dir = std::env::temp_dir().join(format!("alg-pdf-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let html = dir.join("page.html");
+        std::fs::write(
+            &html,
+            "<html><body><p>hello</p><script>document.body.dataset.ready='1'</script></body></html>",
+        )
+        .unwrap();
+        let pdf = dir.join("out.pdf");
+        let r = print(&html, &pdf, &dir, "alg-test").unwrap();
+        assert!(!r.tiles_incomplete);
+        assert!(std::fs::read(&pdf).unwrap().starts_with(b"%PDF"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
