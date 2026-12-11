@@ -123,10 +123,23 @@ pub struct BoundInfo {
     pub ms: i64,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct WarningInfo {
     pub kind: String,
     pub text: String,
+}
+
+impl From<&crate::analysis::Warning> for WarningInfo {
+    fn from(w: &crate::analysis::Warning) -> Self {
+        let kind = serde_json::to_value(w)
+            .ok()
+            .and_then(|v| v["kind"].as_str().map(str::to_owned))
+            .unwrap_or_default();
+        Self {
+            kind,
+            text: w.to_string(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -471,14 +484,8 @@ fn window_report(number: usize, e: &WindowExport<'_>) -> Result<WindowReport> {
         .assessment
         .warnings
         .iter()
-        .map(|x| {
-            let v = serde_json::to_value(x)?;
-            Ok(WarningInfo {
-                kind: v["kind"].as_str().unwrap_or_default().to_owned(),
-                text: x.to_string(),
-            })
-        })
-        .collect::<Result<Vec<_>>>()?;
+        .map(WarningInfo::from)
+        .collect();
     let sources = e
         .sources
         .iter()

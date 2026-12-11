@@ -9,6 +9,7 @@ pub mod cache;
 pub mod export;
 pub mod fetch;
 pub mod http;
+pub mod job;
 pub mod progress;
 pub mod report;
 pub mod retrieval;

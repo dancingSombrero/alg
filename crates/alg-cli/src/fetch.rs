@@ -7,6 +7,7 @@ use alg_core::aircraft::{self, Resolution};
 use alg_core::analysis::Status;
 use alg_core::cache::{Cache, write_atomic};
 use alg_core::fetch::{WindowOutcome, assemble, fetch_days};
+use alg_core::job;
 use alg_core::retrieval::{FallbackPolicy, RetrievalConfig, Retriever, SourceChoice};
 use alg_core::window::{self, Bound, Fold, Which, Window};
 use alg_core::{export, report};
@@ -141,32 +142,9 @@ async fn resolve(cache: &Cache, a: &FetchArgs) -> anyhow::Result<Resolution> {
     Ok(r?)
 }
 
-/// Archive file names use this label: the registration if known, else the hex.
-fn label(r: &Resolution) -> String {
-    let raw = r
-        .registration_input
-        .clone()
-        .or_else(|| r.record.as_ref().and_then(|rec| rec.registration.clone()))
-        .unwrap_or_else(|| r.hex.to_string());
-    raw.trim()
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' {
-                c.to_ascii_uppercase()
-            } else {
-                '_'
-            }
-        })
-        .collect()
-}
-
-fn compact(t: Timestamp) -> String {
-    t.strftime("%Y%m%dT%H%MZ").to_string()
-}
-
 /// `<label>_<start UTC>_<end UTC>.zip`, made unique within the run.
 fn archive_name(label: &str, w: &Window, used: &mut BTreeSet<String>) -> String {
-    let base = format!("{label}_{}_{}", compact(w.start), compact(w.end));
+    let base = job::file_stem(label, w.start, w.end);
     let mut name = format!("{base}.zip");
     let mut k = 2;
     while !used.insert(name.clone()) {
@@ -247,7 +225,7 @@ pub async fn run(cache: Cache, a: FetchArgs) -> anyhow::Result<u8> {
     // Truncated to the second: the zip format stores 2-second steps anyway.
     let generated_at = Timestamp::from_second(now.as_second())?;
     std::fs::create_dir_all(&a.out).with_context(|| format!("creating {}", a.out.display()))?;
-    let label = label(&aircraft);
+    let label = job::file_label(&aircraft);
     let mut used = BTreeSet::new();
     let mut rows = Vec::new();
     let mut exports = Vec::new();
@@ -300,12 +278,8 @@ pub async fn run(cache: Cache, a: FetchArgs) -> anyhow::Result<u8> {
     }
 
     let combined = if exports.len() > 1 {
-        let first = exports.iter().map(|e| e.window.start).min();
-        let last = exports.iter().map(|e| e.window.end).max();
-        let name = match (first, last) {
-            (Some(f), Some(l)) => format!("{label}_{}_{}_combined.zip", compact(f), compact(l)),
-            _ => format!("{label}_combined.zip"),
-        };
+        let ws: Vec<&Window> = exports.iter().map(|e| e.window).collect();
+        let name = format!("{}.zip", job::combined_stem(&label, &ws));
         let path = a.out.join(name);
         write(&path, &export::combined_zip(&exports, generated_at)?)?;
         if a.report {

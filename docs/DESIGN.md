@@ -139,6 +139,15 @@ Implementation (`alg_core::analysis`, P2 `p2/analysis`):
 - Warnings serialise as `{"kind": "...", ...}` for the UI; their `Display` is the tooltip text.
 - **CLI.** `alg analyse <trace files…> --from … --to … [--tz …]` prints legs, status and warnings for local files.
 
+Implementation, the GUI's run (`alg_core::job`, P4 `p4/job`):
+- **One run, many rows.** `job::run` takes the resolution and the rows to process (row id + validated window), retrieves the union of their UTC days once, then assembles each window in row order. The retrieval is passed in as a closure (normally `fetch_days` over a `Retriever`), so the run is tested offline with fixtures.
+- **Per-window progress.** `job::Tracker` turns the core's per-day `Progress` into one update per affected window: a shared day advances every window that covers it. A window's stage is that of its first unfinished day: *waiting* (another window's day is running), *resolving* (resolving, opening), *indexing* (indexing, locating), *fetching* (fetching, full-download fallback), and *analysing* once all its days are done; with several days the text says `indexing day 2/3`. The fraction is 95 % times the mean of its days' stage weights, and reaches 100 % only with the result. A day counts as finished when the next day starts, when it fails (the failure warning names it), or when retrieval returns. Bytes are the latest totals per day and release.
+- **Events** (`JobEvent`, JSON tag `event`): `progress` (id, stage, day, text, fraction, bytes), then `finished` per window (id, status, summary, warnings as `{kind, text}`, `has_archive`, UTC bounds), after every progress update.
+- **Window check** (`job::check_window`, for the form as the user types): valid with UTC bounds, labels in each bound's zone (`2026-12-08 11:00 EST`), length, UTC days and window warnings; or an error with its kind (`WindowError`'s tag), the bound it is about, the text, and for a DST overlap both instants with offset and abbreviation (`EDT -04` / `EST -05`) to choose from. An empty end zone means the start zone.
+- **Zones.** `job::zones()` lists the bundled IANA names (sorted); `job::system_zone()` is the system's, the form's default.
+- **Session.** `job::Session` keeps the aircraft and each row's outcome between runs. A row needs a run unless it has a green or amber outcome for the same bounds as entered (local time, zone, fold), so red and error rows are retried and an edited row runs again; a different hex drops every outcome. `exports(ids)` gives the archived rows' exports in the order asked, for pages and combined archives.
+- **File names** (`file_label`, `file_stem`, `combined_stem`) moved here from the CLI, so the app saves files under the same names as `alg fetch`.
+
 ### Data Output
 
 #### Track log report
