@@ -13,7 +13,7 @@ use crate::aircraft::{Hex, Resolution};
 use crate::analysis::{self, Analysis, Assessment, Inputs, Status};
 use crate::export::{SourceInput, WindowExport};
 use crate::progress::Reporter;
-use crate::retrieval::{Retriever, Source, SourceChoice, TraceFetch};
+use crate::retrieval::{Release, Retriever, Source, SourceChoice, TraceFetch, TraceOutcome};
 use crate::trace::Trace;
 use crate::window::{self, Window};
 use crate::{Error, Result};
@@ -74,6 +74,37 @@ async fn fetch_day(
         fetched.push(f);
     }
     Ok(fetched)
+}
+
+/// Day results from local trace files (`alg report`, fixtures), each with the
+/// release it came from, in priority order within a day. The files are read
+/// later, by [`assemble`].
+pub fn local_days(traces: &[(Release, std::path::PathBuf)]) -> Result<Vec<DayFetch>> {
+    let mut out: Vec<DayFetch> = Vec::new();
+    for (release, path) in traces {
+        let bytes = std::fs::metadata(path)?.len();
+        let f = TraceFetch {
+            release: release.clone(),
+            asset_urls: Vec::new(),
+            outcome: TraceOutcome::Found {
+                path: path.clone(),
+                sha256: String::new(),
+                bytes,
+            },
+            fallback_used: false,
+            requests: 0,
+            bytes: 0,
+        };
+        match out.iter_mut().find(|d| d.day == release.day) {
+            Some(DayFetch { result: Ok(v), .. }) => v.push(f),
+            _ => out.push(DayFetch {
+                day: release.day,
+                result: Ok(vec![f]),
+            }),
+        }
+    }
+    out.sort_by_key(|d| d.day);
+    Ok(out)
 }
 
 /// One window's result: its sources, analysis and assessment.

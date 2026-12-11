@@ -12,6 +12,7 @@ use clap::{Parser, Subcommand};
 mod analyse;
 mod dev;
 mod fetch;
+mod report;
 mod retrieve;
 
 #[derive(Parser)]
@@ -84,6 +85,11 @@ enum Command {
     /// Exit status: 0 every window has an archive; 3 some window has no data;
     /// 4 some window could not be retrieved; 1 other errors; 2 bad arguments.
     Fetch(fetch::FetchArgs),
+    /// Build the report model (JSON) of one or more windows over local trace files.
+    ///
+    /// One window gives a single report, several a combined report. Makes no
+    /// network request: the aircraft comes from the traces' own header.
+    Report(report::ReportArgs),
     /// List the releases for a UTC day, and which would be used.
     Releases {
         /// UTC day, YYYY-MM-DD.
@@ -208,6 +214,7 @@ async fn main() -> anyhow::Result<()> {
             }
             Ok(())
         }
+        Command::Report(args) => report::run(&args),
         Command::Releases { day, source } => {
             retrieve::releases(open_cache(cli.cache_dir.as_deref())?, day, source).await
         }

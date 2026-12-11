@@ -35,6 +35,8 @@ Run Rust commands from the repository root and npm commands from `app/`.
 | Download / revalidate the aircraft DB | `cargo run -p alg-cli -- db update [--force]` |
 | Validate a time window (UTC bounds, days) | `cargo run -p alg-cli -- window --from "2026-12-08 18:00" --to "2026-12-09 01:00" --tz America/New_York` |
 | Analyse a window over trace files (legs, warnings, status) | `cargo run -p alg-cli -- analyse fixtures/traces/2026-12-08_prod_a4417d.json.gz --from "2026-12-08 13:00" --to "2026-12-08 15:00"` |
+| Report model (JSON) from local traces | `cargo run -p alg-cli -- report fixtures/traces/2026-12-08_prod_a4417d.json.gz --from "2026-12-08 11:00" --to "2026-12-08 15:00" --tz America/New_York --out single.report.json` |
+| Regenerate report golden models (review the diff) | `ALG_UPDATE_GOLDEN=1 cargo test -p alg-core --lib report` |
 | List a day's releases | `cargo run -p alg-cli -- releases 2026-12-08` |
 | Extract one day's trace into the cache | `cargo run -p alg-cli -- trace N3731T --day 2026-12-08 [--out DIR]` |
 | Rebuild the aircraft DB test slice | `cargo run -p alg-cli -- --cache-dir .cache dev aircraft-db-slice` |
