@@ -10,6 +10,7 @@ pub mod export;
 pub mod fetch;
 pub mod http;
 pub mod progress;
+pub mod report;
 pub mod retrieval;
 pub mod trace;
 pub mod window;

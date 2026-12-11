@@ -6,10 +6,10 @@ use std::path::{Path, PathBuf};
 use alg_core::aircraft::{self, Resolution};
 use alg_core::analysis::Status;
 use alg_core::cache::{Cache, write_atomic};
-use alg_core::export;
 use alg_core::fetch::{WindowOutcome, assemble, fetch_days};
 use alg_core::retrieval::{FallbackPolicy, RetrievalConfig, Retriever, SourceChoice};
 use alg_core::window::{self, Bound, Fold, Which, Window};
+use alg_core::{export, report};
 use anyhow::{Context, bail};
 use clap::{Args, ValueEnum};
 use jiff::Timestamp;
@@ -39,14 +39,9 @@ impl From<FoldArg> for Fold {
     }
 }
 
+/// One or more time windows, shared by `alg fetch` and `alg report`.
 #[derive(Debug, Args)]
-pub struct FetchArgs {
-    /// Registration, e.g. N3731T or G-TUKT.
-    #[arg(long, required_unless_present = "hex", conflicts_with = "hex")]
-    reg: Option<String>,
-    /// ICAO hex address, e.g. a4417d (or ~2b747d for a non-ICAO address).
-    #[arg(long)]
-    hex: Option<String>,
+pub struct WindowArgs {
     /// Window start, local time "YYYY-MM-DD HH:MM". Repeat --from/--to for more
     /// windows; they pair up in order.
     #[arg(long, required = true)]
@@ -66,6 +61,18 @@ pub struct FetchArgs {
     /// For an end time that occurs twice; defaults to --fold.
     #[arg(long, value_enum)]
     to_fold: Option<FoldArg>,
+}
+
+#[derive(Debug, Args)]
+pub struct FetchArgs {
+    /// Registration, e.g. N3731T or G-TUKT.
+    #[arg(long, required_unless_present = "hex", conflicts_with = "hex")]
+    reg: Option<String>,
+    /// ICAO hex address, e.g. a4417d (or ~2b747d for a non-ICAO address).
+    #[arg(long)]
+    hex: Option<String>,
+    #[command(flatten)]
+    windows: WindowArgs,
     /// best (larger of prod/staging), prod, staging, mlatonly or test.
     #[arg(long, default_value = "best", value_parser = crate::retrieve::parse_choice)]
     source: SourceChoice,
@@ -81,10 +88,14 @@ pub struct FetchArgs {
     /// Print a JSON summary on stdout instead of the archive paths.
     #[arg(long)]
     json: bool,
+    /// Also write the report model (`<archive name>.report.json`) beside each
+    /// archive, for the report page.
+    #[arg(long)]
+    report: bool,
 }
 
 /// Parses the windows; an error names the window.
-fn windows(a: &FetchArgs, now: Timestamp) -> anyhow::Result<Vec<Window>> {
+pub fn windows(a: &WindowArgs, now: Timestamp) -> anyhow::Result<Vec<Window>> {
     if a.from.len() != a.to.len() {
         bail!(
             "{} --from but {} --to: give one --to for each --from",
@@ -174,6 +185,11 @@ fn status_word(s: Status) -> &'static str {
     }
 }
 
+/// `<archive>.report.json` beside `<archive>.zip`.
+fn report_path(zip: &Path) -> PathBuf {
+    zip.with_extension("report.json")
+}
+
 fn write(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
     write_atomic(path, bytes).with_context(|| format!("writing {}", path.display()))
 }
@@ -181,7 +197,7 @@ fn write(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
 /// Runs `alg fetch`; returns the exit status.
 pub async fn run(cache: Cache, a: FetchArgs) -> anyhow::Result<u8> {
     let now = Timestamp::now();
-    let windows = windows(&a, now)?;
+    let windows = windows(&a.windows, now)?;
     let aircraft = resolve(&cache, &a).await?;
     let choice = if a.merge {
         SourceChoice::Merge
@@ -256,6 +272,10 @@ pub async fn run(cache: Cache, a: FetchArgs) -> anyhow::Result<u8> {
             Some(e) => {
                 let path = a.out.join(archive_name(&label, &o.window, &mut used));
                 write(&path, &export::single_zip(&e)?)?;
+                if a.report {
+                    let model = report::report(std::slice::from_ref(&e), generated_at)?;
+                    write(&report_path(&path), &report::to_json(&model)?)?;
+                }
                 exports.push(e);
                 Some(path)
             }
@@ -288,6 +308,10 @@ pub async fn run(cache: Cache, a: FetchArgs) -> anyhow::Result<u8> {
         };
         let path = a.out.join(name);
         write(&path, &export::combined_zip(&exports, generated_at)?)?;
+        if a.report {
+            let model = report::report(&exports, generated_at)?;
+            write(&report_path(&path), &report::to_json(&model)?)?;
+        }
         if !a.json {
             println!("{}", path.display());
         }
