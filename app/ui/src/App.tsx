@@ -1,14 +1,72 @@
-import { useEffect, useState } from "react";
-import { coreVersion } from "./tauri";
+// The generator: aircraft → time windows → Generate, then pages and archives.
+// See DESIGN.md, "Data Input" and "Implementation, the form".
 
-export default function App() {
-  const [version, setVersion] = useState<string | null>(null);
+import { useEffect, useReducer, useState } from "react";
+import { tauriBackend, type Backend } from "./backend";
+import type { AppInfo, DbInfo, WindowInput } from "./tauri";
+import AircraftField from "./form/AircraftField";
+import WindowRow from "./form/WindowRow";
+import RowStatus from "./form/RowStatus";
+import { canGenerate, done, initialState, reduce, rowsToSend } from "./form/state";
+
+export default function App({ backend = tauriBackend }: { backend?: Backend }) {
+  const [info, setInfo] = useState<AppInfo | null>(null);
+  const [zones, setZones] = useState<string[]>([]);
+  const [db, setDb] = useState<DbInfo | null>(null);
+  const [dbVersion, setDbVersion] = useState(0);
+  const [state, dispatch] = useReducer(reduce, "UTC", initialState);
 
   useEffect(() => {
-    coreVersion()
-      .then(setVersion)
-      .catch(() => setVersion(null));
-  }, []);
+    let live = true;
+    backend
+      .appInfo()
+      .then((i) => {
+        if (!live) return;
+        setInfo(i);
+        // The first row starts on the system zone.
+        dispatch({ type: "edit", id: 1, patch: { start_zone: i.system_zone } });
+      })
+      .catch(() => undefined);
+    backend
+      .listZones()
+      .then((z) => live && setZones(z))
+      .catch(() => undefined);
+    backend
+      .aircraftDbStatus()
+      .then((d) => live && setDb(d))
+      .catch(() => undefined);
+    const unlisten = backend.onAircraftDb((d) => {
+      setDb(d);
+      setDbVersion((v) => v + 1);
+    });
+    return () => {
+      live = false;
+      void unlisten.then((f) => f());
+    };
+  }, [backend]);
+
+  const edit = (id: number, patch: Partial<WindowInput>) => {
+    const row = state.rows.find((r) => r.id === id);
+    if (row && done(row)) void backend.forgetRow(id);
+    dispatch({ type: "edit", id, patch });
+  };
+
+  const remove = (id: number) => {
+    void backend.forgetRow(id);
+    dispatch({ type: "remove", id });
+  };
+
+  const generate = async () => {
+    dispatch({ type: "start" });
+    try {
+      const results = await backend.generate(state.aircraft, rowsToSend(state), (event) =>
+        dispatch({ type: "event", event }),
+      );
+      dispatch({ type: "done", results });
+    } catch (e) {
+      dispatch({ type: "failed", error: String(e instanceof Error ? e.message : e) });
+    }
+  };
 
   return (
     <div className="app">
@@ -19,21 +77,67 @@ export default function App() {
       </header>
 
       <section className="panel aircraft">
-        <label htmlFor="aircraft">Tail Number / ICAO hex:</label>
-        <input id="aircraft" type="text" disabled placeholder="Coming in P4" />
-        <button type="button" disabled>
-          Generate
+        <AircraftField
+          backend={backend}
+          value={state.aircraft}
+          info={state.info}
+          dbVersion={dbVersion}
+          onText={(text) => dispatch({ type: "aircraft", text })}
+          onInfo={(i) => dispatch({ type: "info", info: i })}
+        />
+        <button
+          type="button"
+          className="generate"
+          disabled={!canGenerate(state)}
+          onClick={() => void generate()}
+        >
+          {state.running ? "Generating…" : "Generate"}
         </button>
       </section>
 
-      <section className="panel windows">
-        <h2>Time Windows</h2>
-        <p className="placeholder">Time-window rows arrive in P4.</p>
+      <section className="panel windows" aria-labelledby="windows-title">
+        <div className="windows-head">
+          <h2 id="windows-title">Time Windows</h2>
+        </div>
+        <ol className="window-rows">
+          {state.rows.map((r, i) => (
+            <WindowRow
+              key={r.id}
+              backend={backend}
+              n={i + 1}
+              input={r.input}
+              check={r.check}
+              zones={zones}
+              disabled={state.running}
+              status={<RowStatus row={r} />}
+              onEdit={(patch) => edit(r.id, patch)}
+              onCheck={(check) => dispatch({ type: "check", id: r.id, check })}
+              onRemove={() => remove(r.id)}
+            />
+          ))}
+        </ol>
+        <button
+          type="button"
+          className="add-row"
+          disabled={state.running}
+          onClick={() => dispatch({ type: "add", zone: info?.system_zone ?? "UTC" })}
+        >
+          + Add window
+        </button>
+        {state.error && (
+          <p className="run-error" role="alert">
+            Generation failed: {state.error}
+          </p>
+        )}
       </section>
 
       <footer className="panel footer">
         <p>Data sources: Contains data from adsb.lol, made available under ODbL 1.0.</p>
-        <p className="muted">alg-core {version ?? "(not connected)"}</p>
+        <p className="muted">{db?.text}</p>
+        <p className="muted">
+          alg-core {info?.version ?? "(not connected)"}
+          {info && <> · cache: {info.cache_dir}</>}
+        </p>
       </footer>
     </div>
   );

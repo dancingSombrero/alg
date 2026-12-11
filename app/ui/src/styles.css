@@ -54,3 +54,116 @@ h2 {
   margin: 0.2em 0;
   font-size: 0.85rem;
 }
+.aircraft input {
+  font: inherit;
+  padding: 4px 6px;
+  width: 12em;
+}
+.aircraft .resolved {
+  color: #1f2328;
+  font-variant-numeric: tabular-nums;
+}
+.aircraft .unresolved {
+  color: #b3261e;
+  font-size: 0.9rem;
+}
+.aircraft .generate {
+  margin-left: auto;
+}
+button {
+  font: inherit;
+}
+.windows-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.window-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.row-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.row-line input[type="datetime-local"] {
+  font: inherit;
+  padding: 3px 4px;
+}
+.icon-button {
+  border: 1px solid #d0d7de;
+  background: #fff;
+  border-radius: 4px;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+.arrow {
+  color: #656d76;
+}
+.zone-picker {
+  position: relative;
+}
+.zone-picker input {
+  font: inherit;
+  padding: 3px 4px;
+  width: 13em;
+}
+.zone-list {
+  position: absolute;
+  z-index: 10;
+  top: 100%;
+  left: 0;
+  min-width: 100%;
+  max-height: 16em;
+  overflow-y: auto;
+  margin: 2px 0 0;
+  padding: 2px 0;
+  list-style: none;
+  background: #fff;
+  border: 1px solid #d0d7de;
+  border-radius: 4px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+}
+.zone-list li {
+  padding: 2px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.zone-list li.active {
+  background: #ddf4ff;
+}
+.zone-none {
+  color: #656d76;
+}
+.row-check {
+  margin: 4px 0 0 34px;
+  font-size: 0.85rem;
+}
+.row-check.valid {
+  color: #656d76;
+}
+.row-check.invalid {
+  color: #b3261e;
+}
+.row-check.ambiguous button {
+  margin-left: 6px;
+}
+.row-warning {
+  color: #8a5a00;
+}
+.add-row {
+  margin-top: 8px;
+}
+.run-error {
+  color: #b3261e;
+}
+.row-status {
+  font-size: 0.85rem;
+  color: #656d76;
+}

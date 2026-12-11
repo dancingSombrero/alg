@@ -1,0 +1,102 @@
+// A fake Backend for UI tests: records calls, answers like the core does for
+// the fixture aircraft N3731T / a4417d.
+
+import { vi } from "vitest";
+import type { Backend } from "./backend";
+import type { AircraftInfo, JobEvent, Row, WindowCheck, WindowInput, WindowResult } from "./tauri";
+
+export const N3731T: AircraftInfo = {
+  ok: true,
+  hex: "a4417d",
+  registration: "N3731T",
+  type_code: "B738",
+  description: "BOEING 737-800",
+  owner: null,
+  summary: "a4417d · B738 · BOEING 737-800",
+  error: null,
+  by: "n_number",
+};
+
+export function validCheck(over: Partial<WindowCheck> = {}): WindowCheck {
+  return {
+    valid: true,
+    start_utc: "2026-12-08T16:00:00Z",
+    end_utc: "2026-12-08T20:00:00Z",
+    start_label: "2026-12-08 11:00 EST",
+    end_label: "2026-12-08 15:00 EST",
+    hours: 4,
+    days: ["2026-12-08"],
+    warnings: [],
+    error: null,
+    ...over,
+  };
+}
+
+export const AMBIGUOUS: WindowCheck = {
+  valid: false,
+  start_utc: null,
+  end_utc: null,
+  start_label: null,
+  end_label: null,
+  hours: null,
+  days: [],
+  warnings: [],
+  error: {
+    kind: "ambiguous",
+    which: "start",
+    text: "start: occurs twice",
+    choices: [
+      { fold: "earlier", utc: "2026-11-01T05:30:00Z", offset: "-04", abbreviation: "EDT" },
+      { fold: "later", utc: "2026-11-01T06:30:00Z", offset: "-05", abbreviation: "EST" },
+    ],
+  },
+};
+
+export function result(id: number, over: Partial<WindowResult> = {}): WindowResult {
+  return {
+    id,
+    status: "green",
+    summary: "1045 points, 1 leg, 177 min airborne",
+    warnings: [],
+    has_archive: true,
+    start_utc: "2026-12-08T16:00:00Z",
+    end_utc: "2026-12-08T20:00:00Z",
+    ...over,
+  };
+}
+
+export interface FakeOptions {
+  check?: (w: WindowInput) => WindowCheck;
+  generate?: (rows: Row[], onEvent: (e: JobEvent) => void) => Promise<WindowResult[]>;
+}
+
+export function fakeBackend(o: FakeOptions = {}) {
+  const b = {
+    connected: true,
+    appInfo: vi.fn(async () => ({
+      version: "0.1.0",
+      cache_dir: "C:\\cache\\alg",
+      system_zone: "America/New_York",
+    })),
+    listZones: vi.fn(async () => ["America/Chicago", "America/New_York", "Europe/London", "UTC"]),
+    aircraftDbStatus: vi.fn(async () => ({
+      state: "ready" as const,
+      text: "Aircraft database: 600000 aircraft",
+      records: 600000,
+    })),
+    onAircraftDb: vi.fn(async () => () => {}),
+    resolveAircraft: vi.fn(async (input: string) =>
+      input.trim().toUpperCase() === "N3731T"
+        ? N3731T
+        : { ...N3731T, ok: false, hex: null, summary: "", error: `${input}: not found` },
+    ),
+    checkWindow: vi.fn(async (w: WindowInput) => (o.check ? o.check(w) : validCheck())),
+    generate: vi.fn(
+      async (_a: string, rows: Row[], onEvent: (e: JobEvent) => void) =>
+        o.generate?.(rows, onEvent) ?? rows.map((r) => result(r.id)),
+    ),
+    forgetRow: vi.fn(async () => {}),
+    saveArchive: vi.fn(async () => "C:\\out\\file.zip"),
+  } satisfies Backend;
+  return b;
+}
