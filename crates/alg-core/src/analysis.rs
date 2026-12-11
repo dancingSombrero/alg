@@ -68,8 +68,9 @@ pub fn phases(points: &[TimedPoint]) -> Vec<Phase> {
             if p.gs.is_some_and(|gs| gs >= AIRBORNE_GS_KT) {
                 return Some(Phase::Airborne);
             }
-            if let (Some(Altitude::Feet(a)), Some(low)) = (p.alt, lowest[leg])
-                && a >= low.saturating_add(ABOVE_LOWEST_FT)
+            // (A match guard, not a let-chain: the MSRV is 1.85.)
+            if matches!((p.alt, lowest[leg]),
+                (Some(Altitude::Feet(a)), Some(low)) if a >= low.saturating_add(ABOVE_LOWEST_FT))
             {
                 return Some(Phase::Airborne);
             }

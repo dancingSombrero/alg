@@ -25,6 +25,7 @@ Run Rust commands from the repository root and npm commands from `app/`.
 | Rust tests | `cargo test --workspace` |
 | One Rust test | `cargo test -p alg-core trace::tests::parses_gzipped` |
 | Network tests (opt-in) | `cargo test --workspace -- --ignored` |
+| Regenerate export golden files (review the diff) | `ALG_UPDATE_GOLDEN=1 cargo test -p alg-core --lib export` |
 | UI tests | `cd app && npm test` |
 | One UI test | `cd app && npx vitest run -t "renders the header"` |
 | Use the repo-local cache (`.cache/`) | `. scripts/dev-env.ps1` or `. scripts/dev-env.sh` (sets `ALG_CACHE_DIR`) |
