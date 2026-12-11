@@ -364,3 +364,63 @@ p {
   padding: 1in;
   font-size: 12pt;
 }
+
+/* Combined report: summary page. */
+
+.summary-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 8pt;
+  margin-top: 0.1in;
+}
+
+.summary-table th,
+.summary-table td {
+  padding: 4px 5px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--rule);
+}
+
+.summary-table th {
+  color: var(--ink-2);
+  font-weight: 600;
+  border-bottom: 1.5px solid var(--ink);
+  white-space: nowrap;
+}
+
+.summary-table td.num {
+  white-space: nowrap;
+}
+
+.summary-table .sub {
+  color: var(--ink-2);
+  font-size: 7.5pt;
+}
+
+.status-cell {
+  max-width: none;
+}
+
+.status-cell .warnings {
+  padding-left: 12px;
+  font-size: 7.5pt;
+  color: var(--ink-2);
+}
+
+.summary-note {
+  margin-top: 0.1in;
+  font-size: 7.5pt;
+  color: var(--ink-2);
+}
+
+.summary-table th:nth-child(2) {
+  width: 1.45in;
+}
+.summary-table th:nth-child(4),
+.summary-table th:nth-child(5) {
+  width: 1.05in;
+}
+.summary-table th:nth-child(8) {
+  width: 1.9in;
+}
