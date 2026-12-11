@@ -267,6 +267,14 @@ Implementation, HTML and PDF export (P3 `p3/report-export`):
 - **Scripts.** `scripts/report.ps1` / `report.sh` render given models, or with none, the P3 samples from fixtures (N3731T: 2026-12-08 11:00–15:00 EST alone; and combined with 08:00–10:00 EST on 12-08 and 08:30–19:00 EST on 12-01) into `.cache/report/`.
 - **Tests:** the inlining and injection helpers (vitest). Printing needs a browser, so it is not part of `check.ps1`.
 
+Implementation, the app shell (`app/src-tauri`, P4 `p4/commands`):
+- **Thin layer.** `commands.rs` holds the commands and `state.rs` the app state: the cache (`ALG_CACHE_DIR`, else the OS cache directory; a settings panel is P5), the aircraft DB, the `job::Session` and a one-run-at-a-time flag. The logic is `alg_core::job`.
+- **Aircraft DB.** Loaded in the background at startup (download or revalidate, as `alg fetch` does), then announced with the `aircraft-db` event (`loading`, `ready`, `stale` when an older copy is used, `unavailable`). Until it is ready, N-numbers and hex addresses resolve and other registrations say the database is not available; the UI resolves again when the event arrives.
+- **Commands.** `app_info` (version, cache folder, system zone), `list_zones`, `aircraft_db_status`, `resolve_aircraft` (hex, registration, type, description, owner, and the `a4417d · B738 · BOEING 737-800` line), `check_window` (`job::check_window` as of now), `generate`, `forget_row` and `save_archive`. Errors reach the UI as text.
+- **Generate.** Takes the aircraft input and every valid row (id + window input). It resolves and validates again, gives the session the aircraft, runs only the rows the session says need it, streams `JobEvent`s over a Tauri `Channel` (`best` source selection, fallback on), stores the outcomes, and returns every row's result in row order. A second call while one runs is refused.
+- **Saving.** The webview has no file-system permission: Rust builds the bytes, asks for the path with `tauri-plugin-dialog`'s save dialog (default name as `alg fetch` gives it), and writes atomically. `save_archive(ids, combined)` makes one row's zip, or the combined zip of the rows in the order given. Cancelling returns nothing.
+- **UI wrappers.** `app/ui/src/tauri.ts` types every command and event; tests use Tauri's `mockIPC`.
+
 ### Archival data retrieval: partial range retrieval
 Retrieval never downloads a whole day's archive in the normal case:
 1. Determine the UTC days covered by all windows, and the release for each day. Releases are found from each year repository's `RELEASES.md` (~150 KB, every release with its size, fetched once and cached), not the GitHub API, whose unauthenticated limit is 60 requests an hour. Near New Year, the neighbouring year's repository is checked too. Use the **larger** of prod and staging (the upstream advice). An optional merge mode combines prod + staging (+ mlatonly), deduplicating points by timestamp.
