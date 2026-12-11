@@ -97,6 +97,7 @@ export function fakeBackend(o: FakeOptions = {}) {
     ),
     forgetRow: vi.fn(async () => {}),
     saveArchive: vi.fn(async () => "C:\\out\\file.zip"),
+    saveReport: vi.fn(async () => "C:\\out\\file.pdf"),
   } satisfies Backend;
   return b;
 }

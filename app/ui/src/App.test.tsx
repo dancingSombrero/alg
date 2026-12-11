@@ -1,9 +1,10 @@
-import { render, screen, waitFor, within, fireEvent } from "@testing-library/react";
+import { act, render, screen, waitFor, within, fireEvent } from "@testing-library/react";
 import App from "./App";
 import { AMBIGUOUS, fakeBackend, result, validCheck } from "./test-backend";
 import { matchZones } from "./form/format";
 import { canGenerate, initialState, reduce, rowsToSend } from "./form/state";
 import { tauriBackend } from "./backend";
+import type { JobEvent, WindowResult } from "./tauri";
 
 function type(el: HTMLElement, value: string) {
   fireEvent.change(el, { target: { value } });
@@ -84,7 +85,7 @@ describe("App", () => {
     await fillRow(1, "2026-12-08T11:00", "2026-12-08T15:00");
     await waitFor(() => expect(gen).toBeEnabled());
     fireEvent.click(gen);
-    expect(await screen.findByText(/green: 1045 points/)).toBeInTheDocument();
+    expect(await screen.findByText("No warnings")).toBeInTheDocument();
     expect(b.generate).toHaveBeenCalledTimes(1);
     expect(b.generate.mock.calls[0]![1].map((r) => r.id)).toEqual([1]);
     // Nothing new to do.
@@ -109,10 +110,10 @@ describe("App", () => {
     const gen = screen.getByRole("button", { name: "Generate" });
     await waitFor(() => expect(gen).toBeEnabled());
     fireEvent.click(gen);
-    await screen.findByText(/green: 1045 points/);
+    await screen.findByText("No warnings");
     type(screen.getByLabelText("Window 1 end"), "2026-12-08T16:00");
     expect(b.forgetRow).toHaveBeenCalledWith(1);
-    expect(screen.queryByText(/green: 1045 points/)).toBeNull();
+    expect(screen.queryByText("No warnings")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Delete window 1" }));
     expect(screen.queryByLabelText("Window 1 start")).toBeNull();
   });
@@ -127,6 +128,102 @@ describe("App", () => {
     await waitFor(() => expect(gen).toBeEnabled());
     fireEvent.click(gen);
     expect(await screen.findByRole("alert")).toHaveTextContent("Generation failed: offline");
+  });
+});
+
+describe("progress and actions", () => {
+  async function generated(b: ReturnType<typeof fakeBackend>) {
+    render(<App backend={b} />);
+    type(screen.getByLabelText(/Tail Number/), "N3731T");
+    await screen.findByText(/a4417d · B738/);
+    await fillRow(1, "2026-12-08T11:00", "2026-12-08T15:00");
+    const gen = screen.getByRole("button", { name: "Generate" });
+    await waitFor(() => expect(gen).toBeEnabled());
+    fireEvent.click(gen);
+  }
+
+  it("fills grey with the stage, then shows the status with icon, words and tooltip", async () => {
+    let finish: (r: WindowResult[]) => void = () => {};
+    let send: (e: JobEvent) => void = () => {};
+    const b = fakeBackend({
+      generate: (_rows, onEvent) => {
+        send = onEvent;
+        return new Promise((res) => (finish = res));
+      },
+    });
+    await generated(b);
+    const bar = await screen.findByRole("progressbar", { name: "Window 1 progress" });
+    act(() =>
+      send({
+        event: "progress",
+        id: 1,
+        stage: "indexing",
+        day: [1, 2],
+        text: "indexing day 1/2",
+        fraction: 0.3,
+        bytes: 2_500_000,
+      }),
+    );
+    expect(bar).toHaveAttribute("aria-valuenow", "30");
+    expect(screen.getByText("indexing day 1/2")).toBeInTheDocument();
+    expect(bar.parentElement).toHaveClass("progress-running");
+    expect(bar.parentElement).toHaveAttribute("title", "indexing day 1/2 · 2.5 MB");
+    // Pages and archives wait for the result.
+    expect(screen.getByRole("button", { name: "Page, window 1" })).toBeDisabled();
+
+    const amber = result(1, {
+      status: "amber",
+      summary: "633 points, 1 leg",
+      warnings: [
+        { kind: "clipped_start", text: "the window starts while the aircraft is airborne" },
+        { kind: "clipped_end", text: "the window ends while the aircraft is airborne" },
+      ],
+    });
+    act(() => send({ event: "finished", ...amber }));
+    await act(async () => finish([amber]));
+    expect(bar).toHaveAttribute("aria-valuenow", "100");
+    expect(bar.parentElement).toHaveClass("progress-amber");
+    expect(screen.getByText("2 warnings")).toBeInTheDocument();
+    expect(screen.getByText("▲")).toBeInTheDocument();
+    expect(bar.parentElement?.getAttribute("title")).toBe(
+      "2 warnings: 633 points, 1 leg\n• the window starts while the aircraft is airborne\n• the window ends while the aircraft is airborne",
+    );
+  });
+
+  it("keeps the actions greyed out for a row without data", async () => {
+    const b = fakeBackend({
+      generate: async (rows) =>
+        rows.map((r) => result(r.id, { status: "red", summary: "no trace", has_archive: false })),
+    });
+    await generated(b);
+    expect(await screen.findByText("No data")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Page, window 1" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Archive, combined" })).toBeDisabled();
+    // Red rows can be retried.
+    expect(screen.getByRole("button", { name: "Generate" })).toBeEnabled();
+  });
+
+  it("saves a row's page and archive, and the combined ones", async () => {
+    const b = fakeBackend();
+    await generated(b);
+    await screen.findByText("No warnings");
+    fireEvent.click(screen.getByRole("button", { name: "Page, window 1" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Save PDF…" }));
+    await waitFor(() => expect(b.saveReport).toHaveBeenCalledWith([1], false, "pdf"));
+    expect(await screen.findByRole("status")).toHaveTextContent("Saved C:\\out\\file.pdf");
+
+    fireEvent.click(screen.getByRole("button", { name: "Archive, window 1" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Save archive (.zip)…" }));
+    await waitFor(() => expect(b.saveArchive).toHaveBeenCalledWith([1], false));
+
+    fireEvent.click(screen.getByRole("button", { name: "Page, combined" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Save HTML…" }));
+    await waitFor(() => expect(b.saveReport).toHaveBeenCalledWith([1], true, "html"));
+
+    b.saveArchive.mockRejectedValueOnce(new Error("disk full"));
+    fireEvent.click(screen.getByRole("button", { name: "Archive, combined" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Save archive (.zip)…" }));
+    expect(await screen.findByText("Could not save: disk full")).toBeInTheDocument();
   });
 });
 
