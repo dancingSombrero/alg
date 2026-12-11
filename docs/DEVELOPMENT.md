@@ -3,7 +3,8 @@
 ## Prerequisites
 
 - **Rust** stable (with `rustfmt` and `clippy`), edition 2024. Install with [rustup](https://rustup.rs).
-- **Node.js** LTS with npm.
+- **Node.js** LTS with npm (22.18 or later: the report script runs TypeScript directly).
+- **Edge or Chrome** to print reports to PDF (optional; `ALG_BROWSER` picks one).
 - **Tauri system dependencies**, see [tauri.app/start/prerequisites](https://tauri.app/start/prerequisites/):
   - Windows: Microsoft C++ Build Tools and WebView2 (preinstalled on Windows 11).
   - macOS: Xcode Command Line Tools.
@@ -37,6 +38,10 @@ Run Rust commands from the repository root and npm commands from `app/`.
 | Analyse a window over trace files (legs, warnings, status) | `cargo run -p alg-cli -- analyse fixtures/traces/2026-12-08_prod_a4417d.json.gz --from "2026-12-08 13:00" --to "2026-12-08 15:00"` |
 | Report model (JSON) from local traces | `cargo run -p alg-cli -- report fixtures/traces/2026-12-08_prod_a4417d.json.gz --from "2026-12-08 11:00" --to "2026-12-08 15:00" --tz America/New_York --out single.report.json` |
 | Regenerate report golden models (review the diff) | `ALG_UPDATE_GOLDEN=1 cargo test -p alg-core --lib report` |
+| Build the standalone report template | `cd app && npm run build:report` |
+| Report model → standalone HTML (+ PDF via headless Edge/Chrome) | `cd app && npm run report -- model.report.json --pdf out.pdf [--tiles none] [--paper a4]` |
+| Render the P3 fixture sample reports (HTML + PDF into `.cache/report/`) | `scripts/report.ps1` or `scripts/report.sh` |
+| Preview the report page in a browser | `cd app && npm run build`, copy a model into `ui/dist/`, `npx vite preview`, open `/report.html?model=<file>` (`&tiles=none` for no map tiles) |
 | List a day's releases | `cargo run -p alg-cli -- releases 2026-12-08` |
 | Extract one day's trace into the cache | `cargo run -p alg-cli -- trace N3731T --day 2026-12-08 [--out DIR]` |
 | Rebuild the aircraft DB test slice | `cargo run -p alg-cli -- --cache-dir .cache dev aircraft-db-slice` |

@@ -1,4 +1,5 @@
 ui/dist
+ui/dist-report
 src-tauri
 node_modules
 package-lock.json

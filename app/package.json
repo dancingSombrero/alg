@@ -7,6 +7,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:report": "vite build --config vite.report.config.ts",
+    "report": "node scripts/report.ts",
     "preview": "vite preview",
     "tauri": "tauri",
     "test": "vitest run",

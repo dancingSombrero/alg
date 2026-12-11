@@ -6,7 +6,7 @@ import tseslint from "typescript-eslint";
 import prettier from "eslint-config-prettier";
 
 export default tseslint.config(
-  { ignores: ["ui/dist", "src-tauri", "node_modules"] },
+  { ignores: ["ui/dist", "ui/dist-report", "src-tauri", "node_modules"] },
   {
     files: ["**/*.{ts,tsx}"],
     extends: [js.configs.recommended, ...tseslint.configs.recommended, prettier],
@@ -16,5 +16,9 @@ export default tseslint.config(
       ...reactHooks.configs.recommended.rules,
       "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
     },
+  },
+  {
+    files: ["scripts/**/*.ts"],
+    languageOptions: { globals: globals.node },
   },
 );
