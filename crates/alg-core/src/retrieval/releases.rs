@@ -171,6 +171,16 @@ pub enum SourceChoice {
     Merge,
 }
 
+impl fmt::Display for SourceChoice {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Best => f.write_str("--source best (prod or staging)"),
+            Self::Only(s) => write!(f, "--source {s}"),
+            Self::Merge => f.write_str("--merge (prod, staging, mlatonly)"),
+        }
+    }
+}
+
 /// The repositories that may list a day: its own year's, plus the next year's for
 /// December days and the previous year's for January days (the year repositories
 /// overlap around New Year; `globe_history_2026` starts with 2025-12-14).
@@ -232,7 +242,7 @@ pub fn select(all: &[Release], day: Date, choice: SourceChoice) -> Result<Vec<Re
     if picked.is_empty() {
         return Err(Error::NoRelease {
             day,
-            detail: format!("no release for {choice:?}; listed: {}", available()),
+            detail: format!("none matches {choice}; listed: {}", available()),
         });
     }
     Ok(picked)

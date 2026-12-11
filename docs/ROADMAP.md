@@ -50,6 +50,23 @@ Branches, in dependency order (the three marked ∥ need only the trace model an
 
 Exit check: `alg fetch` for N3731T on windows covering 2026-12-08 (one leg, one clipped, one spanning two UTC days) produces archives whose manifests, hashes and warnings match expectations.
 
+Exit check run (2026-12-11, `p2/cli-fetch`):
+
+```
+alg fetch --reg N3731T --tz America/New_York \
+  --from "2026-12-08 11:00" --to "2026-12-08 15:00" \
+  --from "2026-12-08 08:00" --to "2026-12-08 10:00" \
+  --from "2026-12-08 15:30" --to "2026-12-08 22:00" --out <dir> --json
+```
+
+| Window (UTC) | Status | Summary | Warnings | Raw traces |
+|---|---|---|---|---|
+| 12-08 16:00–20:00 | green | 1045 points, 1 leg, 177 min airborne | none | 12-08 prod (`170a8d2d…`, as `fixtures/traces`) |
+| 12-08 13:00–15:00 | amber | 633 points, 1 leg, 120 min airborne | clipped start, clipped end | 12-08 prod |
+| 12-08 20:30–12-09 03:00 | amber | 1967 points, 2 legs, 265 min airborne | clipped end (the next leg, from 00:46, is airborne at 03:00) | 12-08 prod, 12-09 prod (`28105299…`) |
+
+Exit status 0; three window zips plus `N3731T_20261208T1300Z_20261209T0300Z_combined.zip`. Every SHA-256 in every manifest (window and combined) matched its file, Python's `zipfile.testzip()` passed, and the 12-08 raw trace is byte-identical to the fixture. 12-08 was already cached (0 requests); 12-09 took 607 requests, 48.7 MB. A cold-cache run of the ignored test (`cargo test -p alg-cli --test fetch_live -- --ignored`) took 15 s. Also checked by hand: exit 3 for an aircraft absent that day, exit 4 for `--source test` (no such release), exit 1 with a `--fold` hint for 01:30 on 2026-11-01 in New York, exit 2 for `--merge` with `--source`.
+
 ### P3) Report
 HTML track log report (header, map, altitude/airspeed profile, data sources and attribution), PDF export, and the combined report (summary table page + per-window pages). Rendered from fixtures.
 Exit: one-page PDF and combined PDF reviewed and approved.
