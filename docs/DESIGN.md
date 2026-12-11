@@ -193,6 +193,11 @@ The top-row Page icon produces a multi-page PDF:
 
 A map-overlay summary of all windows is not adopted because of clutter risk. It may be revisited later with a mockup.
 
+Implementation (`app/ui/src/report/`, P3 `p3/report-combined`):
+- **Order.** A model of kind `combined` renders its summary page(s) first, then one page per window in window order, each in the single-window layout. A single report has no summary page.
+- **Summary table**, one row per window with data: number, local period (with the UTC period beneath unless both zones are UTC), legs, first and last position (latitude/longitude to 4 decimals with hemisphere, and the local time), observed airborne time, max barometric altitude, status (icon and words) with the warning texts, and the page number of the window's page. Nearest airports are not shown (not in P3; OurAirports could supply them later).
+- **Pages.** At most 10 rows per summary page (rows grow with warnings); further rows continue on another summary page. Every page of a combined report carries "page N of M" in its footer; the summary footer also carries the attribution and the dataset note, and each window page lists its own sources.
+
 #### Data archive
 The Archive icon produces a zip containing:
 - the raw `trace_full_<hex>.json` for each UTC day used, unaltered (the exact published bytes)

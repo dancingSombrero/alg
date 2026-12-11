@@ -1,15 +1,16 @@
 import { render, screen, within } from "@testing-library/react";
-import single from "../../../../fixtures/golden/report/single.json";
+import single_ from "../../../../fixtures/golden/report/single.json";
 import combined from "../../../../fixtures/golden/report/combined.json";
 import ReportDocument from "./ReportDocument";
 import { parseReport, type Series } from "./model";
 import { breaks, positionAt, runs, tickText, BREAK_MS } from "./segments";
 import { rampAt, timeColour } from "./timeColour";
 import { duration, feet } from "./format";
+import { latLon, pagePlan, SUMMARY_ROWS_PER_PAGE } from "./pages";
 
 describe("report page", () => {
   it("renders the header, summary, legs and sources of a single report", async () => {
-    const report = parseReport(single);
+    const report = parseReport(single_);
     render(<ReportDocument report={report} tiles="none" />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
       "N3731T (a4417d) · B738 BOEING 737-800",
@@ -36,10 +37,21 @@ describe("report page", () => {
     expect(document.querySelectorAll(".profile svg").length).toBeGreaterThanOrEqual(2);
   });
 
-  it("renders one page per window and reports ready", async () => {
+  it("renders a summary page, then one page per window, and reports ready", async () => {
     render(<ReportDocument report={parseReport(combined)} tiles="none" />);
-    expect(document.querySelectorAll("article.page")).toHaveLength(2);
-    expect(screen.getAllByText(/window \d of 2/)).toHaveLength(2);
+    const pages = document.querySelectorAll("article.page");
+    expect(pages).toHaveLength(3);
+    expect(pages[0]).toHaveClass("summary-page");
+    expect(screen.getByText(/Combined ADS-B track log · 2 windows/)).toBeInTheDocument();
+    const summary = within(pages[0] as HTMLElement);
+    const body = summary.getAllByRole("row").slice(1);
+    expect(body).toHaveLength(2);
+    // Window 1 is on page 2, window 2 on page 3.
+    expect(within(body[0]!).getAllByRole("cell").at(-1)).toHaveTextContent("2");
+    expect(within(body[1]!).getAllByRole("cell").at(-1)).toHaveTextContent("3");
+    expect(within(body[0]!).getByText("25.8007° N, 80.3011° W")).toBeInTheDocument();
+    expect(screen.getAllByText(/window \d of 2 · page \d of 3/)).toHaveLength(2);
+    expect(summary.getByText(/page 1 of 3/)).toBeInTheDocument();
     expect(document.body.dataset.ready).toBe("1");
   });
 
@@ -102,5 +114,28 @@ describe("format", () => {
     expect(feet(null)).toBe("–");
     expect(duration(177)).toBe("2 h 57 min");
     expect(duration(1.7)).toBe("2 min");
+  });
+});
+
+describe("pages", () => {
+  it("numbers summary pages before the window pages", () => {
+    const r = parseReport(combined);
+    const many = {
+      ...r,
+      windows: Array.from({ length: SUMMARY_ROWS_PER_PAGE + 1 }, (_, i) => ({
+        ...r.windows[0]!,
+        number: i + 1,
+      })),
+    };
+    const plan = pagePlan(many);
+    expect(plan.summaryPages.map((p) => p.length)).toEqual([SUMMARY_ROWS_PER_PAGE, 1]);
+    expect(plan.windowPage(1)).toBe(3);
+    expect(plan.total).toBe(SUMMARY_ROWS_PER_PAGE + 3);
+    const single = pagePlan(parseReport(single_));
+    expect(single.summaryPages).toEqual([]);
+    expect(single.windowPage(1)).toBe(1);
+  });
+  it("formats positions with hemispheres", () => {
+    expect(latLon({ lat: -33.94612, lon: 151.17702 })).toBe("33.9461° S, 151.1770° E");
   });
 });

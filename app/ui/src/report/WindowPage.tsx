@@ -115,7 +115,9 @@ function bytes(n: number): string {
   return n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${(n / 1e3).toFixed(0)} kB`;
 }
 
-function Sources({ report, w }: { report: Report; w: WindowReport }) {
+type PageNo = { n: number; of: number } | null;
+
+function Sources({ report, w, page }: { report: Report; w: WindowReport; page: PageNo }) {
   return (
     <footer className="sources">
       <h2>Data sources</h2>
@@ -148,6 +150,7 @@ function Sources({ report, w }: { report: Report; w: WindowReport }) {
       <p className="tool">
         {report.tool.name} {report.tool.version} · window {w.number}
         {report.kind === "combined" && ` of ${report.windows.length}`}
+        {page && ` · page ${page.n} of ${page.of}`}
       </p>
     </footer>
   );
@@ -157,19 +160,21 @@ export default function WindowPage({
   report,
   w,
   tiles,
+  page = null,
 }: {
   report: Report;
   w: WindowReport;
   tiles: Tiles;
+  page?: PageNo;
 }) {
   return (
-    <article className="page" data-window={w.number}>
+    <article className="page" data-window={w.number} data-page={page?.n ?? 1}>
       <Header report={report} w={w} />
       <Summary w={w} />
       <MapView w={w} tiles={tiles} />
       <TimeKey w={w} />
       <Profile w={w} />
-      <Sources report={report} w={w} />
+      <Sources report={report} w={w} page={page} />
     </article>
   );
 }
