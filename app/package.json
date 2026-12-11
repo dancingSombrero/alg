@@ -5,8 +5,8 @@
   "license": "MIT OR Apache-2.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
+    "dev": "npm run build:report && vite",
+    "build": "tsc -b && npm run build:report && vite build",
     "build:report": "vite build --config vite.report.config.ts",
     "report": "node scripts/report.ts",
     "preview": "vite preview",

@@ -1,8 +1,11 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { checkWindow, generate, resolveAircraft, type JobEvent } from "./tauri";
+import { checkWindow, generate, resolveAircraft, saveReport, type JobEvent } from "./tauri";
 
-afterEach(() => clearMocks());
+afterEach(() => {
+  clearMocks();
+  vi.unstubAllGlobals();
+});
 
 describe("command wrappers", () => {
   it("pass arguments by the names the commands take", async () => {
@@ -49,5 +52,36 @@ describe("command wrappers", () => {
     const out = await generate("N3731T", [], (e) => events.push(e));
     expect(out).toEqual([{ id: 1, status: "green" }]);
     expect(events.map((e) => e.event)).toEqual(["progress", "finished"]);
+  });
+
+  it("saves HTML by injecting the model into the standalone template", async () => {
+    const template =
+      '<html><head><title>x</title></head><body><script type="application/json" id="alg-report"></script></body></html>';
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(template, { status: 200 })),
+    );
+    const calls: [string, Record<string, unknown>][] = [];
+    mockIPC((cmd, args) => {
+      calls.push([cmd, args as Record<string, unknown>]);
+      if (cmd === "report_model")
+        return { model: { aircraft: { title: "N3731T <a4417d>" } }, stem: "N3731T_x_combined" };
+      if (cmd === "save_html") return "C:\\out\\N3731T_x_combined.html";
+      if (cmd === "save_pdf") return "C:\\out\\a.pdf";
+      return null;
+    });
+    expect(await saveReport([2, 1], true, "html")).toBe("C:\\out\\N3731T_x_combined.html");
+    expect(calls[0]).toEqual(["report_model", { ids: [2, 1], combined: true }]);
+    const [cmd, args] = calls[1]!;
+    expect(cmd).toBe("save_html");
+    expect(args.stem).toBe("N3731T_x_combined");
+    const html = args.contents as string;
+    expect(html).toContain(
+      'id="alg-report" data-tiles="osm">{"aircraft":{"title":"N3731T \\u003ca4417d>"}}',
+    );
+    expect(html).toContain("<title>N3731T &lt;a4417d> · track log</title>");
+
+    expect(await saveReport([1], false, "pdf")).toBe("C:\\out\\a.pdf");
+    expect(calls[2]).toEqual(["save_pdf", { ids: [1], combined: false }]);
   });
 });
