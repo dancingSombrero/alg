@@ -4,6 +4,7 @@
 //! (`app/src-tauri`) are thin layers over it. See `docs/DESIGN.md`.
 
 pub mod aircraft;
+pub mod analysis;
 pub mod cache;
 pub mod http;
 pub mod progress;
