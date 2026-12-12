@@ -3,7 +3,8 @@
 // right; the speed scale is chosen so its ticks fall on the altitude
 // gridlines, so the two share one grid (at the user's request, P4).
 // Barometric altitude is coloured by time like the map track; geometric
-// altitude is dotted. Ground speed is solid black, IAS dotted.
+// altitude is dotted. Ground speed is solid green, IAS dotted. The time axis
+// runs from the first point to the last (`w.plot`), not the whole window.
 
 import { useEffect, useRef } from "react";
 import * as Plot from "@observablehq/plot";
@@ -17,6 +18,9 @@ const INK = "#191919";
 const INK_2 = "#666666";
 const GAP_FILL = "#ececec";
 const GROUND = "#9a9a9a";
+/** Ground speed: a dark green, apart from the blue time ramp (checked with
+ * the dataviz palette validator) and from the status badge's green. */
+export const GS_GREEN = "#1e7b45";
 
 interface Row {
   t: Date;
@@ -67,7 +71,7 @@ function xAxis(w: WindowReport, show: boolean) {
   const text = new Map(w.ticks.map((t) => [t.ms, tickText(t)]));
   return {
     type: "time" as const,
-    domain: [new Date(w.start.ms), new Date(w.end.ms)],
+    domain: [new Date(w.plot.start_ms), new Date(w.plot.end_ms)],
     ticks: w.ticks.map((t) => new Date(t.ms)),
     tickFormat: (d: Date) => (show ? (text.get(d.getTime()) ?? "") : ""),
     grid: true,
@@ -125,7 +129,7 @@ function extent(values: (number | null)[], pad: number): [number, number] {
 }
 
 function profileChart(w: WindowReport, data: Row[], width: number, height: number) {
-  const colour = timeColour(w.start.ms, w.end.ms);
+  const colour = timeColour(w.plot.start_ms, w.plot.end_ms);
   const [lo, altHi] = extent([...w.series.alt_baro, ...w.series.alt_geom], 500);
   const [, speedHi] = extent([...w.series.gs, ...w.series.ias], 20);
   const { altStep, speedStep, ticks, toAlt } = sharedTicks(altHi, speedHi);
@@ -144,7 +148,7 @@ function profileChart(w: WindowReport, data: Row[], width: number, height: numbe
   return Plot.plot({
     width,
     height,
-    marginLeft: 52,
+    marginLeft: 56,
     marginRight: 44,
     marginTop: 8,
     marginBottom: 30,
@@ -156,7 +160,7 @@ function profileChart(w: WindowReport, data: Row[], width: number, height: numbe
       Plot.axisY(ticks, {
         anchor: "left",
         label: null,
-        tickFormat: (v: number) => `${(v / 1000).toLocaleString("en-US")}k`,
+        tickFormat: (v: number) => v.toLocaleString("en-US"),
       }),
       Plot.axisY(ticks, {
         anchor: "right",
@@ -194,7 +198,7 @@ function profileChart(w: WindowReport, data: Row[], width: number, height: numbe
         x: "t",
         y: (d: Row) => kt(d.gs),
         z: "run",
-        stroke: INK,
+        stroke: GS_GREEN,
         strokeWidth: 1.5,
       }),
       ...legMarks(w, hi),
@@ -246,7 +250,7 @@ export default function Profile({ w }: { w: WindowReport }) {
         <span className="panel-keys">
           <span className="panel-name">Altitude, ft</span>
           <span className="key">
-            <span className="swatch swatch-time" /> barometric (colour = time, as on the map)
+            <span className="swatch swatch-time" /> barometric
           </span>
           {hasGeom && (
             <span className="key">
@@ -259,7 +263,7 @@ export default function Profile({ w }: { w: WindowReport }) {
         </span>
         <span className="panel-keys">
           <span className="key">
-            <span className="swatch swatch-solid" /> ground speed
+            <span className="swatch swatch-gs" /> ground speed
           </span>
           {hasIas && (
             <span className="key">

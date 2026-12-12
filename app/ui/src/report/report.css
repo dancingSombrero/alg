@@ -347,6 +347,10 @@ p {
   background: linear-gradient(to right, #6aabf1, #257de0, #0e3d7e);
 }
 
+.swatch-gs {
+  border-top: 1.5px solid #1e7b45;
+}
+
 .swatch-dotted {
   border-top: 1.5px dotted var(--ink-2);
 }

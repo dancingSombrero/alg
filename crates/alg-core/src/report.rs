@@ -99,8 +99,13 @@ pub struct WindowReport {
     pub stats: Stats,
     pub legs: Vec<LegInfo>,
     pub gaps: Vec<GapInfo>,
-    /// Time ticks in the start bound's zone over the window, shared by the map
-    /// and the profile.
+    /// The plotted time range: from the first point to the last (the window
+    /// when there are none). The map's time colours and the profile use it,
+    /// so the plots leave out the empty time at either end; the header keeps
+    /// the window.
+    pub plot: PlotRange,
+    /// Time ticks in the start bound's zone over [`Self::plot`], shared by the
+    /// map and the profile.
     pub ticks: Vec<Tick>,
     /// The zone the ticks are in, e.g. `America/New_York`.
     pub tick_zone: String,
@@ -197,6 +202,31 @@ pub struct Tick {
     pub date: Option<String>,
 }
 
+/// A time range, Unix ms.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct PlotRange {
+    pub start_ms: i64,
+    pub end_ms: i64,
+}
+
+/// The plotted range of `t` (sorted point times, ms): first to last point,
+/// at least a minute wide; `window` when there are no points.
+pub fn plot_range(t: &[i64], window: (Timestamp, Timestamp)) -> PlotRange {
+    match (t.first(), t.last()) {
+        (Some(&a), Some(&b)) => {
+            let pad = (60_000 - (b - a)).max(0) / 2;
+            PlotRange {
+                start_ms: a - pad,
+                end_ms: b + pad,
+            }
+        }
+        _ => PlotRange {
+            start_ms: window.0.as_millisecond(),
+            end_ms: window.1.as_millisecond(),
+        },
+    }
+}
+
 /// The window's points, one array per field, all the same length.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Series {
@@ -241,6 +271,10 @@ pub struct TraceInfo {
 
 fn ms(unix: f64) -> i64 {
     (unix * 1000.0).round() as i64
+}
+
+fn at_ms(ms: i64) -> Result<Timestamp> {
+    Timestamp::from_millisecond(ms).map_err(|e| Error::Export(format!("time {ms}: {e}")))
 }
 
 fn zone(name: &str) -> Result<TimeZone> {
@@ -288,7 +322,8 @@ fn period(a: &Zoned, b: &Zoned, suffix: impl Fn(&Zoned) -> String) -> String {
 /// [`MAX_TICKS`]. Steps divide a day, so they stay aligned across midnight; in a
 /// DST change the local clock decides (a repeated hour gives one tick).
 pub fn ticks(start: Timestamp, end: Timestamp, tz: &TimeZone) -> Vec<Tick> {
-    const STEPS: [i64; 14] = [1, 2, 5, 10, 15, 20, 30, 60, 120, 180, 240, 360, 720, 1440];
+    // No 20 min step: half-hours read better than thirds of an hour.
+    const STEPS: [i64; 13] = [1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360, 720, 1440];
     let span = (end.as_second() - start.as_second()).max(1) / 60;
     let step = STEPS
         .iter()
@@ -415,6 +450,7 @@ fn window_report(number: usize, e: &WindowExport<'_>) -> Result<WindowReport> {
         s.ias.push(p.ias);
         s.airborne.push(*phase == Phase::Airborne);
     }
+    let plot = plot_range(&s.t, (w.start, w.end));
     s.leg = vec![0; a.points.len()];
     for leg in &a.legs {
         for l in &mut s.leg[leg.first..=leg.last] {
@@ -522,7 +558,8 @@ fn window_report(number: usize, e: &WindowExport<'_>) -> Result<WindowReport> {
         stats,
         legs,
         gaps,
-        ticks: ticks(w.start, w.end, &tz),
+        plot,
+        ticks: ticks(at_ms(plot.start_ms)?, at_ms(plot.end_ms)?, &tz),
         tick_zone: w.start_bound.zone.clone(),
         bbox,
         series: s,

@@ -102,6 +102,8 @@ export interface WindowReport {
   };
   legs: Leg[];
   gaps: { from_ms: number; to_ms: number; minutes: number }[];
+  /** The plotted range: first to last point (the window if none). */
+  plot: { start_ms: number; end_ms: number };
   ticks: Tick[];
   tick_zone: string;
   bbox: [number, number, number, number] | null;

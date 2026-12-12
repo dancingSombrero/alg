@@ -47,6 +47,24 @@ describe("report page", () => {
     expect(document.querySelectorAll(".profile .chart")).toHaveLength(1);
     expect(screen.getByText("Altitude, ft")).toBeInTheDocument();
     expect(screen.getByText("Speed, kt")).toBeInTheDocument();
+    // Polish: full-thousands altitude labels, a green ground-speed line, no
+    // "(colour = time …)" note, and only warnings, points and legs above the map.
+    const chart = document.querySelector(".profile .chart")!;
+    const labels = [...chart.querySelectorAll("text")].map((t) => t.textContent);
+    expect(labels).toEqual(expect.arrayContaining(["1,000", "2,000"]));
+    expect(labels.some((l) => /\dk$/.test(l ?? ""))).toBe(false);
+    expect(chart.querySelector('[stroke="#1e7b45"]')).not.toBeNull();
+    expect(document.querySelector(".profile")).not.toHaveTextContent(/colour = time/);
+    expect(document.querySelector(".facts")).not.toHaveTextContent(/airborne|max/);
+    // The time key runs from the first point to the last, not the window.
+    const w = parseReport(single_).windows[0]!;
+    expect(w.plot.start_ms).toBe(w.series.t[0]);
+    expect(w.plot.start_ms).toBeGreaterThan(w.start.ms);
+    const keyTicks = [...document.querySelectorAll(".time-key-tick")] as HTMLElement[];
+    const span = w.plot.end_ms - w.plot.start_ms;
+    expect(parseFloat(keyTicks[0]!.style.left)).toBeCloseTo(
+      ((w.ticks[0]!.ms - w.plot.start_ms) / span) * 100,
+    );
     // One page: no page number.
     expect(document.querySelector(".page-no")).toBeNull();
     expect(document.querySelector(".page.numbered")).toBeNull();

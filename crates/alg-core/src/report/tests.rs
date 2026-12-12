@@ -135,12 +135,15 @@ fn single_window_model() {
     assert!(s.t[0] >= w.start.ms && *s.t.last().unwrap() < w.end.ms);
     let [x0, y0, x1, y1] = w.bbox.unwrap();
     assert!(x0 < x1 && y0 < y1);
-    // 4 h → half-hourly ticks, 11:00 to 15:00 local.
+    // The plots run from the first point to the last, not the whole window.
+    assert_eq!(w.plot.start_ms, s.t[0]);
+    assert_eq!(w.plot.end_ms, *s.t.last().unwrap());
+    // 11:17–14:32 → half-hourly ticks inside it.
     let labels: Vec<&str> = w.ticks.iter().map(|t| t.label.as_str()).collect();
     assert_eq!(
         labels,
         [
-            "11:00", "11:30", "12:00", "12:30", "13:00", "13:30", "14:00", "14:30", "15:00"
+            "11:30", "12:00", "12:30", "13:00", "13:30", "14:00", "14:30"
         ]
     );
     assert_eq!(w.ticks[0].date.as_deref(), Some("2026-12-08"));
@@ -191,7 +194,8 @@ fn combined_model_keeps_window_order() {
     );
     assert_eq!(two.legs[1].first, two.legs[0].last + 1);
     assert_eq!(two.series.leg[two.legs[1].first], 2);
-    // 10.5 h → 2-hourly ticks; the date shows on the first and after midnight.
+    // The points span about 14:08–23:36 UTC → hourly ticks; the date shows on
+    // the first.
     let ticks: Vec<(&str, Option<&str>)> = two
         .ticks
         .iter()
@@ -200,14 +204,33 @@ fn combined_model_keeps_window_order() {
     assert_eq!(
         ticks,
         [
-            ("14:00", Some("2026-12-01")),
+            ("15:00", Some("2026-12-01")),
             ("16:00", None),
+            ("17:00", None),
             ("18:00", None),
+            ("19:00", None),
             ("20:00", None),
+            ("21:00", None),
             ("22:00", None),
-            ("00:00", Some("2026-12-02"))
+            ("23:00", None)
         ]
     );
+}
+
+#[test]
+fn plot_range_is_the_points_or_the_window() {
+    let w = (
+        "2026-12-08T16:00:00Z".parse::<Timestamp>().unwrap(),
+        "2026-12-08T20:00:00Z".parse::<Timestamp>().unwrap(),
+    );
+    let none = plot_range(&[], w);
+    assert_eq!(none.start_ms, w.0.as_millisecond());
+    assert_eq!(none.end_ms, w.1.as_millisecond());
+    let r = plot_range(&[1_000_000, 2_000_000, 9_000_000], w);
+    assert_eq!((r.start_ms, r.end_ms), (1_000_000, 9_000_000));
+    // One point: a minute around it.
+    let one = plot_range(&[5_000_000], w);
+    assert_eq!((one.start_ms, one.end_ms), (4_970_000, 5_030_000));
 }
 
 #[test]
