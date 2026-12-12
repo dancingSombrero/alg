@@ -351,7 +351,7 @@ impl Browser {
         let data = base64::engine::general_purpose::STANDARD
             .decode(r["data"].as_str().ok_or("no PDF data")?)
             .map_err(|e| e.to_string())?;
-        alg_core::cache::write_atomic(pdf, &data).map_err(|e| e.to_string())
+        crate::commands::write_saved(pdf, &data).map_err(|e| e.to_string())
     }
 
     /// Closes the browser with `Browser.close`, then waits for it to exit,
