@@ -457,7 +457,11 @@ impl fmt::Display for Warning {
             }
             Self::FallbackUsed { days } => {
                 let days: Vec<String> = days.iter().map(ToString::to_string).collect();
-                write!(f, "the whole day's archive was downloaded for {}", days.join(", "))
+                write!(
+                    f,
+                    "the whole day's archive was downloaded for {}",
+                    days.join(", ")
+                )
             }
             Self::StartsBeforeArchive => {
                 f.write_str("timeframe starts before the archive (2023-02-16)")
@@ -475,7 +479,12 @@ fn utc_range(a: f64, b: f64) -> String {
     };
     match (at(a), at(b)) {
         (Some(x), Some(y)) if x.date() == y.date() => {
-            format!("{} {}–{} UTC", x.date(), x.strftime("%H:%M"), y.strftime("%H:%M"))
+            format!(
+                "{} {}–{} UTC",
+                x.date(),
+                x.strftime("%H:%M"),
+                y.strftime("%H:%M")
+            )
         }
         (Some(x), Some(y)) => format!(
             "{} {} – {} {} UTC",
