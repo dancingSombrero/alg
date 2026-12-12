@@ -48,7 +48,7 @@
       "warnings": [
         {
           "kind": "clipped_end",
-          "text": "the window ends while the aircraft is airborne, so it probably clips a flight"
+          "text": "timeframe may exclude the end of a flight"
         }
       ],
       "stats": {

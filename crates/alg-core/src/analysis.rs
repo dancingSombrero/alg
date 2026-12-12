@@ -444,40 +444,48 @@ pub enum Warning {
 impl fmt::Display for Warning {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::ClippedStart => f.write_str(
-                "the window starts while the aircraft is airborne, so it probably clips a flight",
-            ),
-            Self::ClippedEnd => f.write_str(
-                "the window ends while the aircraft is airborne, so it probably clips a flight",
-            ),
+            Self::ClippedStart => f.write_str("timeframe may exclude the start of a flight"),
+            Self::ClippedEnd => f.write_str("timeframe may exclude the end of a flight"),
             Self::Gap { from_unix, to_unix } => write!(
                 f,
-                "no data for {:.0} min while airborne ({} to {}): lost coverage, or unrelated flights",
+                "no data for {:.0} min while airborne ({})",
                 (to_unix - from_unix) / 60.0,
-                utc(*from_unix),
-                utc(*to_unix)
+                utc_range(*from_unix, *to_unix)
             ),
             Self::RegistrationMismatch { message } | Self::SourcesDisagree { message } => {
                 f.write_str(message)
             }
             Self::FallbackUsed { days } => {
                 let days: Vec<String> = days.iter().map(ToString::to_string).collect();
-                write!(
-                    f,
-                    "the full release download was used for {} (the bucket could not be located)",
-                    days.join(", ")
-                )
+                write!(f, "the whole day's archive was downloaded for {}", days.join(", "))
             }
             Self::StartsBeforeArchive => {
-                f.write_str("the window starts before the archive does (2023-02-16)")
+                f.write_str("timeframe starts before the archive (2023-02-16)")
             }
         }
     }
 }
 
-fn utc(unix: f64) -> String {
-    Timestamp::from_second(unix.round() as i64)
-        .map_or_else(|_| format!("{unix}"), |t| t.to_string())
+/// `2026-12-08 00:17–13:44 UTC`, or with both dates when they differ.
+fn utc_range(a: f64, b: f64) -> String {
+    let at = |unix: f64| {
+        Timestamp::from_second(unix.round() as i64)
+            .ok()
+            .map(|t| jiff::tz::TimeZone::UTC.to_datetime(t))
+    };
+    match (at(a), at(b)) {
+        (Some(x), Some(y)) if x.date() == y.date() => {
+            format!("{} {}–{} UTC", x.date(), x.strftime("%H:%M"), y.strftime("%H:%M"))
+        }
+        (Some(x), Some(y)) => format!(
+            "{} {} – {} {} UTC",
+            x.date(),
+            x.strftime("%H:%M"),
+            y.date(),
+            y.strftime("%H:%M")
+        ),
+        _ => format!("{a} to {b}"),
+    }
 }
 
 /// Everything that decides a row's status.
