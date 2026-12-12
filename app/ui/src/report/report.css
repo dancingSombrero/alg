@@ -132,9 +132,14 @@ p {
   padding-bottom: 4px;
 }
 
+.ident {
+  font-size: 9pt;
+  margin-top: 1px;
+}
+
 .period {
-  font-size: 10.5pt;
-  margin-top: 2px;
+  font-size: 10pt;
+  margin-top: 1px;
 }
 
 .utc,

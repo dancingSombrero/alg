@@ -105,7 +105,7 @@ fn single_window_model() {
     );
     let r = build(&o, &n3731t());
     assert_eq!(r.kind, Kind::Single);
-    assert_eq!(r.aircraft.title, "N3731T (a4417d) · B738 BOEING 737-800");
+    assert_eq!(r.aircraft.title, "N3731T · B738 BOEING 737-800");
     assert_eq!(r.generated_local, "2026-12-10 14:30 EST");
     let w = &r.windows[0];
     assert_eq!(w.period_local, "2026-12-08 11:00 EST – 15:00 EST");

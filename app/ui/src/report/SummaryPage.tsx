@@ -2,7 +2,7 @@
 // (DESIGN.md, "Combined report").
 
 import type { Fix, Report } from "./model";
-import { PageNumber, StatusBadge } from "./WindowPage";
+import { Ident, PageNumber, StatusBadge } from "./WindowPage";
 import { duration, feet } from "./format";
 import { latLon, type PagePlan } from "./pages";
 
@@ -34,21 +34,17 @@ export default function SummaryPage({
       <article className="page numbered summary-page" data-page={page}>
         <header className="page-header">
           <h1>{a.title}</h1>
-          <p className="period">
-            Combined ADS-B track log · {report.windows.length} flight
-            {report.windows.length === 1 ? "" : "s"}
-          </p>
+          <Ident report={report} />
           <p className="generated">
-            Generated {report.generated_local}
-            {a.owner && <> · {a.owner}</>} · Aircraft DB flags:{" "}
-            {a.db_flags_text.length ? a.db_flags_text.join(", ") : "none"}
+            Combined ADS-B track log · {report.windows.length} flight
+            {report.windows.length === 1 ? "" : "s"} · generated {report.generated_local}
           </p>
         </header>
         <table className="summary-table">
           <thead>
             <tr>
               <th>#</th>
-              <th>Flight</th>
+              <th>Timeframe</th>
               <th className="num">Legs</th>
               <th>First position</th>
               <th>Last position</th>
@@ -93,9 +89,8 @@ export default function SummaryPage({
           </tbody>
         </table>
         <p className="summary-note">
-          Positions are the first and last in each flight. Airborne time is observed time: gaps over
-          10 minutes are left out. Altitudes are barometric. Each flight&apos;s page lists its data
-          sources with SHA-256 hashes.
+          Airborne time counts only time covered by data; stretches of more than 10 minutes without
+          data are not counted.
         </p>
         <footer className="sources">
           <p>{report.attribution.data} Map data and tiles © OpenStreetMap contributors.</p>
