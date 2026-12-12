@@ -448,41 +448,61 @@ fn open_saved(app: &AppHandle, path: &std::path::Path, warning: Option<String>) 
 }
 
 /// Saves a standalone report page the UI built (template + model) and opens
-/// it in the default browser.
+/// it in the default browser. Its map tiles are embedded first (rendered once
+/// with headless Edge or Chrome, `pdf.rs`): OpenStreetMap refuses tiles to a
+/// page opened from disk, which sends no Referer.
 #[tauri::command]
 pub async fn save_html(app: AppHandle, stem: String, contents: String) -> CmdResult<Option<Saved>> {
     let Some(path) = ask_path(&app, &format!("{stem}.html"), ("HTML page", &["html"])).await else {
         return Ok(None);
     };
-    write_atomic(&path, contents.as_bytes()).map_err(err)?;
-    Ok(Some(open_saved(&app, &path, None)))
+    let (page, warning) = in_scratch(move |work| {
+        let html = work.join("report.html");
+        std::fs::write(&html, &contents).map_err(err)?;
+        Ok(
+            match crate::pdf::capture_tiles(&html, work, &user_agent()) {
+                Ok((tiles, printed)) => (
+                    inject_tiles(&contents, &tiles)?,
+                    printed.tiles_incomplete.then(|| INCOMPLETE.to_string()),
+                ),
+                Err(e) => (
+                    contents,
+                    Some(format!(
+                        "the map could not be embedded, so it needs a connection ({e})"
+                    )),
+                ),
+            },
+        )
+    })
+    .await?;
+    write_atomic(&path, page.as_bytes()).map_err(err)?;
+    Ok(Some(open_saved(&app, &path, warning)))
 }
 
-/// Prints a standalone report page the UI built to a PDF with headless Edge
-/// or Chrome (`pdf.rs`), then opens it in the default PDF viewer.
-#[tauri::command]
-pub async fn save_pdf(app: AppHandle, stem: String, contents: String) -> CmdResult<Option<Saved>> {
-    let Some(path) = ask_path(&app, &format!("{stem}.pdf"), ("PDF document", &["pdf"])).await
-    else {
-        return Ok(None);
-    };
+const INCOMPLETE: &str = "some map tiles did not load, so the maps have gaps";
+
+/// The User-Agent the headless browser sends: OSM's tile policy asks for one
+/// that identifies the application.
+fn user_agent() -> String {
+    format!(
+        "alg/{} report renderer (+https://github.com/dancingSombrero/alg)",
+        env!("CARGO_PKG_VERSION")
+    )
+}
+
+/// Runs `f` on a blocking thread with a fresh scratch folder, removed after.
+async fn in_scratch<T: Send + 'static>(
+    f: impl FnOnce(&std::path::Path) -> CmdResult<T> + Send + 'static,
+) -> CmdResult<T> {
     let work = std::env::temp_dir().join(format!(
         "alg-report-{}-{}",
         std::process::id(),
         jiff::Timestamp::now().as_nanosecond()
     ));
-    let user_agent = format!(
-        "alg/{} report renderer (+https://github.com/dancingSombrero/alg)",
-        env!("CARGO_PKG_VERSION")
-    );
-    let pdf = path.clone();
-    let printed = tauri::async_runtime::spawn_blocking(move || {
-        let r = (|| {
-            std::fs::create_dir_all(&work).map_err(err)?;
-            let html = work.join("report.html");
-            std::fs::write(&html, contents).map_err(err)?;
-            crate::pdf::print(&html, &pdf, &work, &user_agent)
-        })();
+    tauri::async_runtime::spawn_blocking(move || {
+        let r = std::fs::create_dir_all(&work)
+            .map_err(err)
+            .and_then(|()| f(&work));
         // The browser may hold its profile for a moment after it exits.
         for _ in 0..10 {
             if std::fs::remove_dir_all(&work).is_ok() || !work.exists() {
@@ -493,10 +513,39 @@ pub async fn save_pdf(app: AppHandle, stem: String, contents: String) -> CmdResu
         r
     })
     .await
-    .map_err(err)??;
-    let warning = printed
-        .tiles_incomplete
-        .then(|| "some map tiles did not load, so the maps have gaps".to_string());
+    .map_err(err)?
+}
+
+/// Puts the tiles into the page as its `alg-tiles` block, before the model
+/// (the same as `injectTiles` in `report/standalone.ts`).
+fn inject_tiles(page: &str, tiles: &crate::pdf::TileSet) -> CmdResult<String> {
+    const MODEL: &str = r#"<script type="application/json" id="alg-report""#;
+    let at = page.find(MODEL).ok_or("the page has no report model")?;
+    // Base64 and tile keys: nothing that could close the script element.
+    let json = serde_json::to_string(tiles).map_err(err)?;
+    Ok(format!(
+        r#"{}<script type="application/json" id="alg-tiles">{json}</script>{}"#,
+        &page[..at],
+        &page[at..]
+    ))
+}
+
+/// Prints a standalone report page the UI built to a PDF with headless Edge
+/// or Chrome (`pdf.rs`), then opens it in the default PDF viewer.
+#[tauri::command]
+pub async fn save_pdf(app: AppHandle, stem: String, contents: String) -> CmdResult<Option<Saved>> {
+    let Some(path) = ask_path(&app, &format!("{stem}.pdf"), ("PDF document", &["pdf"])).await
+    else {
+        return Ok(None);
+    };
+    let pdf = path.clone();
+    let printed = in_scratch(move |work| {
+        let html = work.join("report.html");
+        std::fs::write(&html, contents).map_err(err)?;
+        crate::pdf::print(&html, &pdf, work, &user_agent())
+    })
+    .await?;
+    let warning = printed.tiles_incomplete.then(|| INCOMPLETE.to_string());
     Ok(Some(open_saved(&app, &path, warning)))
 }
 
@@ -524,5 +573,18 @@ mod tests {
                 .unwrap()
                 .contains("aircraft database is not available")
         );
+    }
+
+    #[test]
+    fn injects_tiles_before_the_model() {
+        let page = r#"<body><script type="application/json" id="alg-report" data-tiles="osm">{}</script></body>"#;
+        let mut tiles = crate::pdf::TileSet::new();
+        tiles.insert("10/277/429".into(), "iVBORw0K".into());
+        let out = inject_tiles(page, &tiles).unwrap();
+        assert_eq!(
+            out,
+            r#"<body><script type="application/json" id="alg-tiles">{"10/277/429":"iVBORw0K"}</script><script type="application/json" id="alg-report" data-tiles="osm">{}</script></body>"#
+        );
+        assert!(inject_tiles("<body></body>", &tiles).is_err());
     }
 }

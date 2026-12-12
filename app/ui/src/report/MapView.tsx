@@ -11,6 +11,32 @@ import { timeColour } from "./timeColour";
 import { waitFor } from "./ready";
 
 export const OSM_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+/** A transparent pixel, for a tile missing from an embedded set. */
+const NO_TILE = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
+/** Tiles embedded in a saved page (`injectTiles`), or null to fetch them. */
+function embeddedTiles(): Record<string, string> | null {
+  const el = document.getElementById("alg-tiles");
+  if (!el?.textContent) return null;
+  try {
+    return JSON.parse(el.textContent) as Record<string, string>;
+  } catch {
+    return null;
+  }
+}
+
+/** OSM tiles, from the page's embedded set when it has one. */
+function osmLayer(options: L.TileLayerOptions): L.TileLayer {
+  const embedded = embeddedTiles();
+  if (!embedded) return L.tileLayer(OSM_TILES, options);
+  const Embedded = L.TileLayer.extend({
+    getTileUrl(c: L.Coords) {
+      const png = embedded[`${c.z}/${c.x}/${c.y}`];
+      return png ? `data:image/png;base64,${png}` : NO_TILE;
+    },
+  }) as unknown as new (url: string, o: L.TileLayerOptions) => L.TileLayer;
+  return new Embedded(OSM_TILES, options);
+}
 /** Give up waiting for tiles after this long (the page is still printed). */
 const TILE_TIMEOUT_MS = 20_000;
 /** Tick labels closer than this (px) to an earlier one are left out. */
@@ -167,7 +193,7 @@ export default function MapView({ w, tiles }: { w: WindowReport; tiles: Tiles })
 
     let timer: ReturnType<typeof setTimeout> | undefined;
     if (tiles === "osm") {
-      const layer = L.tileLayer(OSM_TILES, {
+      const layer = osmLayer({
         attribution:
           '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
         maxZoom: 19,
