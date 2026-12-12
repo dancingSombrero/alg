@@ -6,7 +6,6 @@ use std::sync::atomic::Ordering;
 use alg_core::aircraft::{
     self, AircraftDb, DbOptions, DbStatus, Resolution, ResolvedBy, ensure_aircraft_db,
 };
-use alg_core::cache::write_atomic;
 use alg_core::fetch::fetch_days;
 use alg_core::job::{self, JobEvent, WindowCheck, WindowInput, WindowResult};
 use alg_core::retrieval::{RetrievalConfig, Retriever, SourceChoice};
@@ -22,6 +21,16 @@ use tauri_plugin_opener::OpenerExt;
 use crate::state::AppState;
 
 type CmdResult<T> = Result<T, String>;
+
+/// Writes a file the user chose in a Save dialog, directly: no hidden
+/// temporary file and rename beside it (as the cache's `write_atomic` does).
+/// Windows' Controlled Folder Access reports each write an app makes in a
+/// protected folder (Documents, Desktop, …), so one write means one warning
+/// per save, not several. The contents are complete in memory first; an
+/// interrupted write can leave a partial file, which a new save replaces.
+pub fn write_saved(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    std::fs::write(path, bytes)
+}
 
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
@@ -413,7 +422,7 @@ pub async fn save_archive(
     let Some(path) = ask_path(&app, &name, ("Zip archive", &["zip"])).await else {
         return Ok(None);
     };
-    write_atomic(&path, &bytes).map_err(err)?;
+    write_saved(&path, &bytes).map_err(err)?;
     Ok(Some(path.display().to_string()))
 }
 
@@ -518,7 +527,7 @@ pub async fn save_html(app: AppHandle, stem: String, contents: String) -> CmdRes
         )
     })
     .await?;
-    write_atomic(&path, page.as_bytes()).map_err(err)?;
+    write_saved(&path, page.as_bytes()).map_err(err)?;
     Ok(Some(open_saved(&app, &path, warning)))
 }
 
@@ -609,6 +618,22 @@ mod tests {
         assert_eq!(out.windows[0].start, "2026-01-15T08:00");
         assert_eq!(out.errors.len(), 1);
         assert!(out.errors[0].starts_with("line 3: start: EST is not in effect"));
+    }
+
+    #[test]
+    fn saves_write_only_the_target() {
+        let dir = std::env::temp_dir().join(format!("alg-save-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("report.pdf");
+        write_saved(&path, b"one").unwrap();
+        write_saved(&path, b"two").unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"two");
+        let names: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names, ["report.pdf"]);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
