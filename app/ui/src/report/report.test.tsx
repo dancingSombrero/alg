@@ -6,13 +6,7 @@ import { parseReport, type Series } from "./model";
 import { breaks, positionAt, runs, tickText, BREAK_MS } from "./segments";
 import { rampAt, timeColour } from "./timeColour";
 import { duration, feet } from "./format";
-import {
-  latLon,
-  pagePlan,
-  sourceLines,
-  SOURCE_LINES_ON_PAGE,
-  SUMMARY_ROWS_PER_PAGE,
-} from "./pages";
+import { latLon, pagePlan, SUMMARY_ROWS_PER_PAGE } from "./pages";
 
 describe("report page", () => {
   it("renders the header, summary, legs and sources of a single report", async () => {
@@ -31,6 +25,8 @@ describe("report page", () => {
     expect(within(legs).getByText("2,625 ft")).toBeInTheDocument();
     const sha = report.windows[0]!.sources[0]!.trace!.sha256;
     expect(screen.getByText(sha)).toBeInTheDocument();
+    // One line per day: the release names the archive; no per-part URLs.
+    expect(document.querySelector(".sources")!.textContent).not.toMatch(/\.tar\.a[a-z]/);
     expect(screen.getByRole("link", { name: "v2026.12.08-planes-readsb-prod-0" })).toHaveAttribute(
       "href",
       "https://github.com/adsblol/globe_history_2026/releases/tag/v2026.12.08-planes-readsb-prod-0",
@@ -170,55 +166,6 @@ describe("pages", () => {
     expect(single.summaryPages).toEqual([]);
     expect(single.windowPage(1)).toBe(1);
   });
-  it("gives long data-source lists a page of their own, numbered", () => {
-    const r = parseReport(single_);
-    const w = r.windows[0]!;
-    const day = w.sources[0]!;
-    const withDays = (n: number) => ({
-      ...r,
-      windows: [{ ...w, sources: Array.from({ length: n }, () => day) }],
-    });
-    // Two days of three archive parts each still fit beside the (smaller) map.
-    const two = { ...day, asset_urls: ["a", "b", "c"] };
-    expect(sourceLines({ ...w, sources: [two, two] })).toBeLessThanOrEqual(SOURCE_LINES_ON_PAGE);
-    expect(pagePlan(withDays(1)).total).toBe(1);
-    expect(pagePlan(withDays(1)).numbered).toBe(false);
-    const four = pagePlan({
-      ...r,
-      windows: [{ ...w, sources: Array.from({ length: 4 }, () => two) }],
-    });
-    expect(four.total).toBe(2);
-    expect(four.numbered).toBe(true);
-    // In a combined report, the next window's page follows the continuation.
-    const c = parseReport(combined);
-    const long = { ...c.windows[0]!, sources: Array.from({ length: 4 }, () => two) };
-    const plan = pagePlan({ ...c, windows: [long, c.windows[1]!] });
-    expect(plan.windowPage(1)).toBe(2);
-    expect(plan.windowPage(2)).toBe(4);
-    expect(plan.total).toBe(4);
-  });
-
-  it("renders the continuation page with the data sources", async () => {
-    const r = parseReport(single_);
-    const w = r.windows[0]!;
-    const two = { ...w.sources[0]!, asset_urls: ["a", "b", "c"] };
-    render(
-      <ReportDocument
-        report={{ ...r, windows: [{ ...w, sources: [two, two, two, two] }] }}
-        tiles="none"
-      />,
-    );
-    const pages = document.querySelectorAll("article.page");
-    expect(pages).toHaveLength(2);
-    expect(pages[0]!.querySelector(".sources")).toBeNull();
-    expect(pages[1]).toHaveClass("continued");
-    expect(pages[1]!.querySelectorAll(".sources li")).toHaveLength(4);
-    expect([...document.querySelectorAll(".page-no")].map((p) => p.textContent)).toEqual([
-      "Page 1 of 2",
-      "Page 2 of 2",
-    ]);
-  });
-
   it("formats positions with hemispheres", () => {
     expect(latLon({ lat: -33.94612, lon: 151.17702 })).toBe("33.9461° S, 151.1770° E");
   });

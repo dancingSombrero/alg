@@ -179,7 +179,7 @@ Pressing a row's Page icon generates a one-page document (PDF or HTML):
 |                                                                                |
 +--------------------------------------------------------------------------------+
 | Data sources                                                                   |
-|  <Release asset URLs used, with SHA-256 of each extracted trace>               |
+|  <Per UTC day: release, trace file and size, SHA-256 of the extracted trace>   |
 |  Contains data from adsb.lol, made available under ODbL 1.0.                   |
 | Relevant dataset can be furnished upon request.                                |
 +--------------------------------------------------------------------------------+
@@ -279,7 +279,7 @@ Implementation, HTML and PDF export (P3 `p3/report-export`):
 - **Scripts.** `scripts/report.ps1` / `report.sh` render given models, or with none, the P3 samples from fixtures (N3731T: 2026-12-08 11:00–15:00 EST alone; and combined with 08:00–10:00 EST on 12-08 and 08:30–19:00 EST on 12-01) into `.cache/report/`.
 - **Tests:** the inlining and injection helpers (vitest). Printing needs a browser, so it is not part of `check.ps1`.
 
-Implementation, fitting a window page (P4 `p4/report-fit`): a window spanning more than one UTC day lists one release per day, each with its hash and archive URLs, and a 72 h window can span four days. The page budget (`pages.ts`) counts source lines (2 per day plus its URLs). The map is 4.3 in and may shrink to 3.4 in, which makes room for up to 12 lines (two days of three archive parts). Longer lists move to a continuation page ("flight N, continued"), and the report is then numbered like any multi-page report. The chart boxes take their heights before the charts are drawn, so the map measures its final size when it fits the track.
+Implementation, the data sources on a window page (P4 `p4/report-fit`, then `p4/sources-compact` at the user's request): one line per UTC day, in 6.5 pt: the date, the release (linked to its page), the trace file, its size and its SHA-256. The release names the day's archive, so the per-part asset URLs (`.tar.aa`, `.ab`, …) are left off the page; they stay in the report model and in the archive's manifest. A 72 h window spans at most four days, so four lines. The map is 4.3 in and may shrink to 3.4 in if the rest of the page needs room. The chart boxes take their heights before the charts are drawn, so the map measures its final size when it fits the track.
 
 Implementation, PDF and HTML in the app (P4 `p4/pdf`):
 - **Report model.** `report_model(ids, combined)` builds the model from the session's outcomes: one row's single report, or the combined report of the rows in the order given (a combined report even for one row, so it has its summary page), with the file name the CLI would use.

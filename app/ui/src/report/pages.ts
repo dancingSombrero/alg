@@ -1,32 +1,15 @@
 // Page numbering of a report: a combined report starts with its summary
-// page(s), then one page per window, or two when the window's data sources
-// do not fit on its page.
+// page(s), then one page per window.
 
-import type { Fix, Report, WindowReport } from "./model";
+import type { Fix, Report } from "./model";
 
 /** Summary rows per page; a row can wrap to several lines of warnings. */
 export const SUMMARY_ROWS_PER_PAGE = 10;
 
-/** Lines the data-sources list takes: per UTC day, the release line, its
- * SHA-256 and its archive URLs. */
-export function sourceLines(w: WindowReport): number {
-  return w.sources.reduce((n, s) => n + 2 + s.asset_urls.length, 0);
-}
-
-/** Most source lines a window page holds, with the map at its minimum height
- * (report.css). One day (up to 5 lines) fits beside the full map; two days
- * shrink the map; more go on a page of their own. */
-export const SOURCE_LINES_ON_PAGE = 12;
-
-/** Whether window `w`'s data sources go on a continuation page. */
-export function sourcesApart(w: WindowReport): boolean {
-  return sourceLines(w) > SOURCE_LINES_ON_PAGE;
-}
-
 export interface PagePlan {
   /** Window numbers (1-based) on each summary page; empty for a single report. */
   summaryPages: number[][];
-  /** Page number (1-based) of window `n`'s (first) page. */
+  /** Page number (1-based) of window `n`'s page. */
   windowPage: (n: number) => number;
   total: number;
   /** Pages carry numbers: every report of more than one page. */
@@ -41,16 +24,11 @@ export function pagePlan(r: Report): PagePlan {
       summaryPages.push(ns.slice(i, i + SUMMARY_ROWS_PER_PAGE));
     }
   }
-  const first = new Map<number, number>();
-  let next = summaryPages.length + 1;
-  for (const w of r.windows) {
-    first.set(w.number, next);
-    next += sourcesApart(w) ? 2 : 1;
-  }
-  const total = next - 1;
+  const index = new Map(r.windows.map((w, i) => [w.number, i]));
+  const total = summaryPages.length + r.windows.length;
   return {
     summaryPages,
-    windowPage: (n) => first.get(n) ?? 1,
+    windowPage: (n) => summaryPages.length + (index.get(n) ?? 0) + 1,
     total,
     numbered: r.kind === "combined" || total > 1,
   };
