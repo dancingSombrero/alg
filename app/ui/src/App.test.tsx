@@ -175,8 +175,8 @@ describe("progress and actions", () => {
       status: "amber",
       summary: "633 points, 1 leg",
       warnings: [
-        { kind: "clipped_start", text: "the window starts while the aircraft is airborne" },
-        { kind: "clipped_end", text: "the window ends while the aircraft is airborne" },
+        { kind: "clipped_start", text: "timeframe may exclude the start of a flight" },
+        { kind: "clipped_end", text: "timeframe may exclude the end of a flight" },
       ],
     });
     act(() => send({ event: "finished", ...amber }));
@@ -186,7 +186,7 @@ describe("progress and actions", () => {
     expect(screen.getByText("2 warnings")).toBeInTheDocument();
     expect(screen.getByText("▲")).toBeInTheDocument();
     expect(bar.parentElement?.getAttribute("title")).toBe(
-      "2 warnings: 633 points, 1 leg\n• the window starts while the aircraft is airborne\n• the window ends while the aircraft is airborne",
+      "2 warnings: 633 points, 1 leg\n• timeframe may exclude the start of a flight\n• timeframe may exclude the end of a flight",
     );
   });
 

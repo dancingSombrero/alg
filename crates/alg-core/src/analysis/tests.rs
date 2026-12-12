@@ -145,8 +145,7 @@ fn ga_aircraft_without_ground_reports() {
     assert_eq!(s.status, Status::Amber);
     assert_eq!(
         s.warnings[1].to_string(),
-        "no data for 807 min while airborne (2026-12-08T00:17:06Z to \
-         2026-12-08T13:43:57Z): lost coverage, or unrelated flights"
+        "no data for 807 min while airborne (2026-12-08 00:17–13:43 UTC)"
     );
 
     // Leg 18:51–19:34 (coverage is lost at ~2,000 ft).
@@ -227,7 +226,7 @@ fn failure_wins_and_other_warnings_make_amber() {
     assert_eq!(s.warnings.len(), 4, "not-published is dropped: {s:?}");
     assert_eq!(
         s.warnings[3].to_string(),
-        "the full release download was used for 2026-12-08 (the bucket could not be located)"
+        "the whole day's archive was downloaded for 2026-12-08"
     );
     let json = serde_json::to_value(&s).unwrap();
     assert_eq!(json["status"], "amber");

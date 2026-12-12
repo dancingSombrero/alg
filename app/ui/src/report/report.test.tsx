@@ -27,7 +27,7 @@ describe("report page", () => {
     expect(document.querySelector(".period")).toHaveTextContent(/^Timeframe: 2026-12-08/);
     expect(document.querySelector(".tool")).toHaveTextContent(/^alg \S+$/);
     expect(screen.getByText("1 warning")).toBeInTheDocument();
-    expect(screen.getByText(/window ends while the aircraft is airborne/)).toBeInTheDocument();
+    expect(screen.getByText("timeframe may exclude the end of a flight")).toBeInTheDocument();
     const legs = screen.getByRole("table");
     expect(within(legs).getByText("L1")).toBeInTheDocument();
     expect(within(legs).getByText("2,625 ft")).toBeInTheDocument();

@@ -132,7 +132,7 @@ impl fmt::Display for WindowWarning {
             ),
             Self::StartsBeforeArchive { first_day } => write!(
                 f,
-                "the window starts before the first archive day ({first_day}); that part has no data"
+                "timeframe starts before the archive's first day ({first_day}); that part has no data"
             ),
         }
     }
