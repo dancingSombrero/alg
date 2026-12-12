@@ -1,6 +1,7 @@
 // Renders a report model (from `alg report` or `alg fetch --report`) to a
 // standalone HTML file and, optionally, a PDF printed by headless Edge or
-// Chrome (the engine of WebView2), driven over the DevTools protocol.
+// Chrome (the engine of WebView2), driven over the DevTools protocol. With
+// OSM tiles, the map tiles are embedded in the HTML (one headless render).
 //
 //   npm run build:report      (once, and after UI changes)
 //   npm run report -- <model.json> [--html out.html] [--pdf out.pdf]
@@ -14,7 +15,12 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { inlineAssets, injectModel } from "../ui/src/report/standalone.ts";
+import {
+  inlineAssets,
+  injectModel,
+  injectTiles,
+  type TileSet,
+} from "../ui/src/report/standalone.ts";
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const TEMPLATE = join(APP, "ui/dist-report/report.html");
@@ -61,14 +67,19 @@ class Cdp {
   private next = 1;
   private pending = new Map<number, { ok: (v: unknown) => void; err: (e: Error) => void }>();
   private ws: WebSocket;
+  /** Events received so far (method and params). */
+  events: { method: string; params: unknown }[] = [];
   private constructor(ws: WebSocket) {
     this.ws = ws;
     ws.addEventListener("message", (ev) => {
       const msg = JSON.parse(String(ev.data)) as {
         id?: number;
+        method?: string;
+        params?: unknown;
         result?: unknown;
         error?: { message: string };
       };
+      if (msg.method) this.events.push({ method: msg.method, params: msg.params });
       const p = msg.id === undefined ? undefined : this.pending.get(msg.id);
       if (!p) return;
       this.pending.delete(msg.id!);
@@ -130,7 +141,14 @@ function launch(browser: string, profile: string): Promise<{ proc: ChildProcess;
   });
 }
 
-async function printPdf(htmlPath: string, pdfPath: string, paper: keyof typeof PAPER) {
+const TILE_URL = /^https:\/\/tile\.openstreetmap\.org\/(\d+\/\d+\/\d+)\.png$/;
+
+/** Renders the page; prints it to `pdf` if given, and returns the OSM tiles
+ * it loaded (to embed in the saved HTML, as the app does). */
+async function render(
+  htmlPath: string,
+  pdf: { path: string; paper: keyof typeof PAPER } | null,
+): Promise<TileSet> {
   const profile = mkdtempSync(join(tmpdir(), "alg-report-"));
   let started: { proc: ChildProcess; url: string } | undefined;
   for (const b of browsers()) {
@@ -162,6 +180,7 @@ async function printPdf(htmlPath: string, pdfPath: string, paper: keyof typeof P
       { userAgent: `alg/${version} report renderer (+https://github.com/dancingSombrero/alg)` },
       sessionId,
     );
+    await cdp.send("Network.enable", {}, sessionId);
     await cdp.send("Page.navigate", { url: pathToFileURL(htmlPath).href }, sessionId);
     const deadline = Date.now() + READY_TIMEOUT_MS;
     let ready = "";
@@ -194,7 +213,21 @@ async function printPdf(htmlPath: string, pdfPath: string, paper: keyof typeof P
     );
     if (tiles.result.value?.includes("incomplete"))
       console.error("report: warning: some map tiles did not load");
-    const [w, h] = PAPER[paper];
+    const tileSet: TileSet = {};
+    for (const e of cdp.events) {
+      if (e.method !== "Network.responseReceived") continue;
+      const p = e.params as { requestId: string; response: { url: string; status: number } };
+      const m = TILE_URL.exec(p.response.url);
+      if (!m || p.response.status !== 200) continue;
+      const body = await cdp.send<{ body: string; base64Encoded: boolean }>(
+        "Network.getResponseBody",
+        { requestId: p.requestId },
+        sessionId,
+      );
+      tileSet[m[1]!] = body.base64Encoded ? body.body : Buffer.from(body.body).toString("base64");
+    }
+    if (!pdf) return tileSet;
+    const [w, h] = PAPER[pdf.paper];
     const { data } = await cdp.send<{ data: string }>(
       "Page.printToPDF",
       {
@@ -208,7 +241,8 @@ async function printPdf(htmlPath: string, pdfPath: string, paper: keyof typeof P
       },
       sessionId,
     );
-    writeFileSync(pdfPath, Buffer.from(data, "base64"));
+    writeFileSync(pdf.path, Buffer.from(data, "base64"));
+    return tileSet;
   } finally {
     // Browser.close, then wait for the exit; a kill is the fallback (a killed
     // browser's helpers can outlive it and lock the profile).
@@ -247,13 +281,18 @@ async function main() {
     fail(`${modelPath} is not a report model`);
   const base = modelPath.replace(/(\.report)?\.json$/i, "");
   const htmlPath = resolve(values.html ?? `${base}.html`);
-  writeFileSync(htmlPath, injectModel(template(), model, values.tiles));
-  console.log(htmlPath);
-  if (values.pdf) {
-    const pdfPath = resolve(values.pdf);
-    await printPdf(htmlPath, pdfPath, values.paper);
-    console.log(pdfPath);
+  const page = injectModel(template(), model, values.tiles);
+  writeFileSync(htmlPath, page);
+  const paper: keyof typeof PAPER = values.paper;
+  const pdf = values.pdf ? { path: resolve(values.pdf), paper } : null;
+  if (values.tiles === "osm" || pdf) {
+    // One render: print the PDF, and embed the map tiles in the HTML, since
+    // OSM refuses tiles to a page opened from disk (no Referer).
+    const tiles = await render(htmlPath, pdf);
+    if (values.tiles === "osm") writeFileSync(htmlPath, injectTiles(page, tiles));
   }
+  console.log(htmlPath);
+  if (pdf) console.log(pdf.path);
 }
 
 await main();

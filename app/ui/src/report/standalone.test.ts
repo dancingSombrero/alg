@@ -1,4 +1,4 @@
-import { injectModel, inlineAssets, scriptJson } from "./standalone";
+import { injectModel, injectTiles, inlineAssets, scriptJson } from "./standalone";
 
 const BUILT = `<!doctype html><html><head><title>ADS-B track log</title>
 <script type="module" crossorigin src="./assets/report-x.js"></script>
@@ -45,5 +45,14 @@ describe("standalone report", () => {
 
   it("needs the placeholder", () => {
     expect(() => injectModel("<html></html>", {})).toThrow(/placeholder/);
+  });
+
+  it("embeds map tiles before the model", () => {
+    const page = injectModel(BUILT, { aircraft: { title: "N1" } });
+    const html = injectTiles(page, { "10/277/429": "iVBORw0K" });
+    expect(html).toContain(
+      '<script type="application/json" id="alg-tiles">{"10/277/429":"iVBORw0K"}</script><script type="application/json" id="alg-report"',
+    );
+    expect(() => injectTiles("<body></body>", {})).toThrow();
   });
 });

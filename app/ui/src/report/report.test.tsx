@@ -134,6 +134,24 @@ describe("format", () => {
   });
 });
 
+describe("embedded map tiles", () => {
+  it("draws tiles from the page's alg-tiles block, never from the server", () => {
+    const block = document.createElement("script");
+    block.type = "application/json";
+    block.id = "alg-tiles";
+    block.textContent = "{}";
+    document.body.append(block);
+    try {
+      render(<ReportDocument report={parseReport(single_)} tiles="osm" />);
+      const imgs = [...document.querySelectorAll<HTMLImageElement>("img.leaflet-tile")];
+      expect(imgs.length).toBeGreaterThan(0);
+      expect(imgs.every((i) => i.src.startsWith("data:"))).toBe(true);
+    } finally {
+      block.remove();
+    }
+  });
+});
+
 describe("pages", () => {
   it("numbers summary pages before the window pages", () => {
     const r = parseReport(combined);

@@ -1,10 +1,12 @@
-//! Printing a standalone report page to PDF with headless Edge or Chrome,
-//! driven over the DevTools protocol, as `npm run report` does (P3): load
-//! the page, wait for `data-ready`, then `Page.printToPDF` on Letter with
-//! 0.4 in margins, backgrounds and no browser header or footer, so the
-//! page's own CSS page numbers apply. Chromium is also WebView2's engine, so
-//! the PDF matches the page the app shows.
+//! Rendering a standalone report page with headless Edge or Chrome, driven
+//! over the DevTools protocol, as `npm run report` does (P3): load the page,
+//! wait for `data-ready`, then either print it (`Page.printToPDF` on Letter
+//! with 0.4 in margins, backgrounds and no browser header or footer, so the
+//! page's own CSS page numbers apply) or collect the map tiles it loaded, to
+//! embed in a saved HTML page. Chromium is also WebView2's engine, so the
+//! output matches the page the app shows.
 
+use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
@@ -22,12 +24,17 @@ const READ_TIMEOUT: Duration = Duration::from_secs(120);
 const EXIT_TIMEOUT: Duration = Duration::from_secs(10);
 const MARGIN_IN: f64 = 0.4;
 
-/// How the print went.
+/// How the render went.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Printed {
     /// Some map tiles did not load in time; the maps have gaps.
     pub tiles_incomplete: bool,
 }
+
+/// OSM tiles by `z/x/y`, base64 PNG, as the page's `alg-tiles` block holds them.
+pub type TileSet = BTreeMap<String, String>;
+
+const TILE_PREFIX: &str = "https://tile.openstreetmap.org/";
 
 /// Candidate browsers, in order: `$ALG_BROWSER`, else Edge, then Chrome or
 /// Chromium in their usual places.
@@ -67,17 +74,54 @@ pub fn browsers() -> Vec<PathBuf> {
 /// Prints the page at `html` (a standalone report file) to `pdf`. `work` is
 /// a scratch directory for the browser profiles.
 pub fn print(html: &Path, pdf: &Path, work: &Path, user_agent: &str) -> Result<Printed, String> {
+    with_page(html, work, user_agent, |b, session, printed| {
+        b.print_pdf(session, pdf)?;
+        Ok(printed)
+    })
+}
+
+/// Renders the page at `html` and returns the OSM tiles its maps loaded.
+pub fn capture_tiles(
+    html: &Path,
+    work: &Path,
+    user_agent: &str,
+) -> Result<(TileSet, Printed), String> {
+    with_page(html, work, user_agent, |b, session, printed| {
+        Ok((b.tiles(session)?, printed))
+    })
+}
+
+/// `z/x/y` of an OSM tile URL.
+fn tile_key(url: &str) -> Option<String> {
+    let path = url.strip_prefix(TILE_PREFIX)?.strip_suffix(".png")?;
+    let parts: Vec<&str> = path.split('/').collect();
+    let ok = parts.len() == 3
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && p.bytes().all(|c| c.is_ascii_digit()));
+    ok.then(|| path.to_string())
+}
+
+/// Starts a browser, opens the page and waits until it is ready, then runs `f`.
+fn with_page<T>(
+    html: &Path,
+    work: &Path,
+    user_agent: &str,
+    f: impl FnOnce(&mut Browser, &str, Printed) -> Result<T, String>,
+) -> Result<T, String> {
     let candidates = browsers();
     if candidates.is_empty() {
         return Err(
-            "no Edge or Chrome found to print the PDF; install one or set ALG_BROWSER".into(),
+            "no Edge or Chrome found to render the report; install one or set ALG_BROWSER".into(),
         );
     }
     let mut errors = Vec::new();
     for (i, b) in candidates.iter().enumerate() {
         match Browser::launch(b, &work.join(format!("profile-{i}"))) {
             Ok(mut browser) => {
-                let r = browser.print(html, pdf, user_agent);
+                let r = browser
+                    .open(html, user_agent)
+                    .and_then(|(session, printed)| f(&mut browser, &session, printed));
                 browser.stop();
                 return r;
             }
@@ -95,6 +139,8 @@ struct Browser {
     child: Child,
     ws: WebSocket<TcpStream>,
     next: u64,
+    /// Events that arrived while waiting for answers.
+    events: Vec<Value>,
 }
 
 fn kill(child: &mut Child) {
@@ -149,7 +195,12 @@ impl Browser {
             return Err("it did not start".into());
         };
         match connect(&url) {
-            Ok(ws) => Ok(Self { child, ws, next: 1 }),
+            Ok(ws) => Ok(Self {
+                child,
+                ws,
+                next: 1,
+                events: Vec::new(),
+            }),
             Err(e) => {
                 kill(&mut child);
                 Err(e)
@@ -178,6 +229,9 @@ impl Browser {
             };
             let v: Value = serde_json::from_str(t.as_str()).map_err(|e| e.to_string())?;
             if v["id"].as_u64() != Some(id) {
+                if v.get("method").is_some() {
+                    self.events.push(v);
+                }
                 continue;
             }
             if let Some(e) = v.get("error") {
@@ -199,7 +253,9 @@ impl Browser {
         Ok(r["result"]["value"].clone())
     }
 
-    fn print(&mut self, html: &Path, pdf: &Path, user_agent: &str) -> Result<Printed, String> {
+    /// Opens the page in a new target and waits for `data-ready`; returns
+    /// the target's session.
+    fn open(&mut self, html: &Path, user_agent: &str) -> Result<(String, Printed), String> {
         let r = self.send("Target.createTarget", json!({ "url": "about:blank" }), None)?;
         let target = r["targetId"].as_str().ok_or("no target")?.to_string();
         let r = self.send(
@@ -214,6 +270,7 @@ impl Browser {
             json!({ "userAgent": user_agent }),
             Some(&session),
         )?;
+        self.send("Network.enable", json!({}), Some(&session))?;
         let url = url::Url::from_file_path(html).map_err(|()| "bad report path".to_string())?;
         self.send(
             "Page.navigate",
@@ -244,6 +301,40 @@ impl Browser {
         let tiles_incomplete = tiles
             .as_array()
             .is_some_and(|a| a.iter().any(|t| t == "incomplete"));
+        Ok((session, Printed { tiles_incomplete }))
+    }
+
+    /// The OSM tiles the page loaded (Network events since `open`).
+    fn tiles(&mut self, session: &str) -> Result<TileSet, String> {
+        let requests: Vec<(String, String)> = self
+            .events
+            .iter()
+            .filter(|e| e["method"] == "Network.responseReceived")
+            .filter(|e| e["params"]["response"]["status"].as_u64() == Some(200))
+            .filter_map(|e| {
+                let key = tile_key(e["params"]["response"]["url"].as_str()?)?;
+                Some((key, e["params"]["requestId"].as_str()?.to_string()))
+            })
+            .collect();
+        let mut tiles = TileSet::new();
+        for (key, id) in requests {
+            let r = self.send(
+                "Network.getResponseBody",
+                json!({ "requestId": id }),
+                Some(session),
+            )?;
+            let body = r["body"].as_str().unwrap_or_default();
+            let png = if r["base64Encoded"].as_bool() == Some(true) {
+                body.to_string()
+            } else {
+                base64::engine::general_purpose::STANDARD.encode(body)
+            };
+            tiles.insert(key, png);
+        }
+        Ok(tiles)
+    }
+
+    fn print_pdf(&mut self, session: &str, pdf: &Path) -> Result<(), String> {
         let r = self.send(
             "Page.printToPDF",
             json!({
@@ -255,13 +346,12 @@ impl Browser {
                 "marginLeft": MARGIN_IN,
                 "marginRight": MARGIN_IN,
             }),
-            Some(&session),
+            Some(session),
         )?;
         let data = base64::engine::general_purpose::STANDARD
             .decode(r["data"].as_str().ok_or("no PDF data")?)
             .map_err(|e| e.to_string())?;
-        alg_core::cache::write_atomic(pdf, &data).map_err(|e| e.to_string())?;
-        Ok(Printed { tiles_incomplete })
+        alg_core::cache::write_atomic(pdf, &data).map_err(|e| e.to_string())
     }
 
     /// Closes the browser with `Browser.close`, then waits for it to exit,
@@ -305,6 +395,17 @@ fn connect(url: &str) -> Result<WebSocket<TcpStream>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tile_keys() {
+        assert_eq!(
+            tile_key("https://tile.openstreetmap.org/10/277/429.png").as_deref(),
+            Some("10/277/429")
+        );
+        assert_eq!(tile_key("https://tile.openstreetmap.org/10/277.png"), None);
+        assert_eq!(tile_key("https://example.org/10/277/429.png"), None);
+        assert_eq!(tile_key("https://tile.openstreetmap.org/a/b/c.png"), None);
+    }
 
     #[test]
     fn browsers_lists_only_existing_files() {

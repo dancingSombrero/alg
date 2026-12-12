@@ -45,3 +45,18 @@ export function injectModel(
   }
   return html;
 }
+
+/** Map tiles embedded in a saved page, by `z/x/y`: base64 PNG. */
+export type TileSet = Record<string, string>;
+
+const MODEL_SCRIPT = '<script type="application/json" id="alg-report"';
+
+/** Puts `tiles` into a page that has its model injected, so the saved page's
+ * maps show without asking the tile server (which refuses pages opened from
+ * disk). The app (`commands::save_html`) does the same in Rust. */
+export function injectTiles(html: string, tiles: TileSet): string {
+  const at = html.indexOf(MODEL_SCRIPT);
+  if (at < 0) throw new Error("the page has no report model");
+  const block = `<script type="application/json" id="alg-tiles">${scriptJson(tiles)}</script>`;
+  return html.slice(0, at) + block + html.slice(at);
+}
