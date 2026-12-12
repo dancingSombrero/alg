@@ -211,11 +211,13 @@ p {
   color: var(--ink-2);
 }
 
+/* 4.3 in, shrinking to 3.4 in when the data sources need the room (two UTC
+   days); pages.ts moves longer source lists to a page of their own. */
 .map {
   position: relative;
   width: 100%;
-  flex: none;
-  height: 4.3in;
+  flex: 0 1 4.3in;
+  min-height: 3.4in;
   background: #eef1f4;
   border: 1px solid var(--rule);
 }
@@ -357,6 +359,10 @@ p {
   padding-top: 4px;
   font-size: 7.5pt;
   color: var(--ink-2);
+}
+
+.continued .sources {
+  margin-top: 0;
 }
 
 .sources ul {
