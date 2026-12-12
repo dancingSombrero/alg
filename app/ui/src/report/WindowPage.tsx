@@ -76,8 +76,6 @@ function Summary({ w }: { w: WindowReport }) {
         <span>
           {w.stats.legs} leg{w.stats.legs === 1 ? "" : "s"}
         </span>
-        <span>{duration(w.stats.airborne_minutes)} airborne</span>
-        <span>max {feet(w.stats.max_alt_baro_ft)}</span>
       </div>
       {w.warnings.length > 0 && (
         <ul className="warnings">
@@ -115,7 +113,8 @@ function Summary({ w }: { w: WindowReport }) {
 }
 
 function TimeKey({ w }: { w: WindowReport }) {
-  const span = Math.max(1, w.end.ms - w.start.ms);
+  // The plotted range, as the map's colours and the profile use it.
+  const span = Math.max(1, w.plot.end_ms - w.plot.start_ms);
   return (
     <div className="time-key" aria-label="Time colour scale">
       <span className="time-key-name">Time, {w.start.abbreviation}</span>
@@ -125,7 +124,7 @@ function TimeKey({ w }: { w: WindowReport }) {
           <span
             key={t.ms}
             className="time-key-tick"
-            style={{ left: `${((t.ms - w.start.ms) / span) * 100}%` }}
+            style={{ left: `${((t.ms - w.plot.start_ms) / span) * 100}%` }}
           >
             {t.label}
           </span>

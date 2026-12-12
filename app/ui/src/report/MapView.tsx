@@ -110,7 +110,7 @@ export default function MapView({ w, tiles }: { w: WindowReport; tiles: Tiles })
     );
 
     const s = w.series;
-    const colour = timeColour(w.start.ms, w.end.ms);
+    const colour = timeColour(w.plot.start_ms, w.plot.end_ms);
     const ll = (i: number): L.LatLngTuple => [s.lat[i]!, s.lon[i]!];
 
     // White casing under each run, then the run in time-coloured pieces.
