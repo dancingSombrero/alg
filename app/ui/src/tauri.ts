@@ -128,6 +128,17 @@ export function generate(
   return invoke<WindowResult[]>("generate", { aircraft, rows, onEvent: ch });
 }
 
+/** Windows read from a CSV file (see alg_core::import). */
+export interface ImportOut {
+  file: string;
+  windows: WindowInput[];
+  /** `line N: why` for each line that could not be read. */
+  errors: string[];
+}
+
+/** Asks for a CSV file and reads its windows; null if cancelled. */
+export const importWindows = () => invoke<ImportOut | null>("import_windows");
+
 /** Saves a row's archive, or the combined archive of `ids`; the path, or null if cancelled. */
 export const saveArchive = (ids: number[], combined: boolean) =>
   invoke<string | null>("save_archive", { ids, combined });

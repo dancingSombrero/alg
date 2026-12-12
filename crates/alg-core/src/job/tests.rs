@@ -69,6 +69,7 @@ fn found(day: Date, name: Option<&str>) -> DayFetch {
             requests: 0,
             bytes: 0,
         }]),
+        unpublished: false,
     }
 }
 
@@ -253,6 +254,7 @@ async fn a_run_streams_progress_then_results_in_window_order() {
                     DayFetch {
                         day: D9,
                         result: Err("2026-12-09: no release".into()),
+                        unpublished: false,
                     },
                 ]
             }

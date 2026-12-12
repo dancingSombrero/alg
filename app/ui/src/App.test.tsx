@@ -118,6 +118,39 @@ describe("App", () => {
     expect(screen.queryByLabelText("Window 1 start")).toBeNull();
   });
 
+  it("imports CSV windows into rows, replacing the blank one", async () => {
+    const w = (start: string, end: string, zone = "America/New_York") => ({
+      start,
+      start_zone: zone,
+      start_fold: null,
+      end,
+      end_zone: zone,
+      end_fold: null,
+    });
+    const b = fakeBackend({
+      imported: {
+        file: "timeframes.csv",
+        windows: [
+          w("2026-01-15T08:00", "2026-01-15T12:00"),
+          w("2026-12-10T08:00", "2026-12-10T12:00"),
+        ],
+        errors: ["line 4: start: EST is not in effect in America/New_York at 2026-07-15T08:00"],
+      },
+    });
+    render(<App backend={b} />);
+    fireEvent.click(screen.getByRole("button", { name: "Import CSV…" }));
+    expect(await screen.findByLabelText("Window 2 start")).toHaveValue("2026-12-10T08:00");
+    expect(screen.getByLabelText("Window 1 start")).toHaveValue("2026-01-15T08:00");
+    expect(screen.queryByLabelText("Window 3 start")).toBeNull();
+    const notice = screen.getByRole("status");
+    expect(notice).toHaveTextContent(/^Imported 2 windows from timeframes\.csv; 1 line skipped:/);
+    expect(notice).toHaveTextContent(/line 4: start: EST is not in effect/);
+    // Each imported row is checked like a typed one.
+    await waitFor(() =>
+      expect(b.checkWindow).toHaveBeenCalledWith(w("2026-12-10T08:00", "2026-12-10T12:00")),
+    );
+  });
+
   it("shows a failed generation", async () => {
     const b = fakeBackend({ generate: async () => Promise.reject(new Error("offline")) });
     render(<App backend={b} />);
@@ -264,6 +297,22 @@ describe("form state", () => {
     s = reduce(s, { type: "info", info: { ...N3731Tinfo, hex: "a00001" } });
     expect(s.rows[0]!.result).toBeNull();
     expect(canGenerate(s)).toBe(true);
+  });
+
+  it("appends imported rows after filled ones", () => {
+    let s = initialState("UTC");
+    s = reduce(s, { type: "edit", id: 1, patch: { start: "2026-12-08T11:00" } });
+    s = reduce(s, { type: "add", zone: "UTC" });
+    s = reduce(s, {
+      type: "import",
+      inputs: [{ ...s.rows[0]!.input, start: "2026-12-09T11:00" }],
+    });
+    expect(s.rows.map((r) => [r.id, r.input.start])).toEqual([
+      [1, "2026-12-08T11:00"],
+      [3, "2026-12-09T11:00"],
+    ]);
+    expect(s.nextId).toBe(4);
+    expect(reduce(s, { type: "import", inputs: [] })).toBe(s);
   });
 
   it("clears a DST choice when its time changes", () => {

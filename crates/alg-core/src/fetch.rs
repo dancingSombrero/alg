@@ -15,8 +15,12 @@ use crate::export::{SourceInput, WindowExport};
 use crate::progress::Reporter;
 use crate::retrieval::{Release, Retriever, Source, SourceChoice, TraceFetch, TraceOutcome};
 use crate::trace::Trace;
-use crate::window::{self, Window};
+use crate::window::{self, Window, WindowWarning};
 use crate::{Error, Result};
+
+/// The summary of a recent window whose days have no release yet.
+pub const NOT_PUBLISHED: &str =
+    "not published yet: releases appear the day after, around 05:30 UTC";
 
 /// The retrieval of one UTC day: every selected release's result, or why the day
 /// could not be retrieved.
@@ -27,6 +31,8 @@ pub struct DayFetch {
     /// (no release yet, network, throttling) fails every window covering the day;
     /// its text names the day or the release.
     pub result: std::result::Result<Vec<TraceFetch>, String>,
+    /// The day failed only because no release is listed for it yet.
+    pub unpublished: bool,
 }
 
 /// Retrieves `hex`'s trace for each of `days`, one day after another (the
@@ -42,10 +48,15 @@ pub async fn fetch_days(
     let mut out = Vec::with_capacity(days.len());
     for &day in days {
         let result = fetch_day(retriever, hex, day, choice, progress).await;
-        if let Err(e) = &result {
+        if let Err((e, _)) = &result {
             progress.warning(Some(day), e.clone());
         }
-        out.push(DayFetch { day, result });
+        let unpublished = matches!(result, Err((_, true)));
+        out.push(DayFetch {
+            day,
+            result: result.map_err(|(e, _)| e),
+            unpublished,
+        });
     }
     out
 }
@@ -56,21 +67,22 @@ async fn fetch_day(
     day: Date,
     choice: SourceChoice,
     progress: &Reporter,
-) -> std::result::Result<Vec<TraceFetch>, String> {
+) -> std::result::Result<Vec<TraceFetch>, (String, bool)> {
+    // The flag: no release is listed for the day (yet).
     let releases = retriever
         .releases_for(day, choice, progress)
         .await
         .map_err(|e| match e {
             // Already names the day.
-            Error::NoRelease { .. } => e.to_string(),
-            e => format!("{day}: {e}"),
+            Error::NoRelease { .. } => (e.to_string(), true),
+            e => (format!("{day}: {e}"), false),
         })?;
     let mut fetched = Vec::with_capacity(releases.len());
     for rel in &releases {
         let f = retriever
             .fetch_trace(rel, hex, progress)
             .await
-            .map_err(|e| format!("{}: {e}", rel.tag))?;
+            .map_err(|e| (format!("{}: {e}", rel.tag), false))?;
         fetched.push(f);
     }
     Ok(fetched)
@@ -100,6 +112,7 @@ pub fn local_days(traces: &[(Release, std::path::PathBuf)]) -> Result<Vec<DayFet
             _ => out.push(DayFetch {
                 day: release.day,
                 result: Ok(vec![f]),
+                unpublished: false,
             }),
         }
     }
@@ -161,15 +174,19 @@ pub fn assemble(
     days: &[DayFetch],
 ) -> Result<WindowOutcome> {
     let mut failure = None;
+    // Every failed day failed for want of a release (`DayFetch::unpublished`).
+    let mut all_unpublished = true;
     let mut sources = Vec::new();
     let mut day_of_source = Vec::new();
     for day in window.utc_days() {
         match days.iter().find(|d| d.day == day).map(|d| &d.result) {
             None => {
                 failure.get_or_insert_with(|| format!("{day}: not retrieved"));
+                all_unpublished = false;
             }
             Some(Err(e)) => {
                 failure.get_or_insert_with(|| e.clone());
+                all_unpublished &= days.iter().any(|d| d.day == day && d.unpublished);
             }
             Some(Ok(fetches)) => {
                 for f in fetches {
@@ -180,11 +197,18 @@ pub fn assemble(
         }
     }
     if let Some(failure) = failure {
-        let assessment = analysis::assess(&Inputs {
-            failure: Some(failure),
+        // A recent window whose days are not released yet has no data (red),
+        // rather than a failed retrieval.
+        let not_yet =
+            all_unpublished && window.warnings.contains(&WindowWarning::MayNotBePublished);
+        let mut assessment = analysis::assess(&Inputs {
+            failure: (!not_yet).then_some(failure),
             window_warnings: &window.warnings,
             ..Inputs::default()
         });
+        if not_yet {
+            assessment.summary = NOT_PUBLISHED.to_owned();
+        }
         return Ok(WindowOutcome {
             window: window.clone(),
             sources,

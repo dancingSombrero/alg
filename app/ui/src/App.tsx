@@ -53,6 +53,30 @@ export default function App({ backend = tauriBackend }: { backend?: Backend }) {
     dispatch({ type: "edit", id, patch });
   };
 
+  const importCsv = async () => {
+    setNotice(null);
+    try {
+      const r = await backend.importWindows();
+      if (!r) return;
+      dispatch({ type: "import", inputs: r.windows });
+      const n = r.windows.length;
+      const read = `Imported ${n} window${n === 1 ? "" : "s"} from ${r.file}`;
+      setNotice(
+        r.errors.length === 0
+          ? { ok: true, text: read }
+          : {
+              ok: false,
+              text: `${read}; ${r.errors.length} line${r.errors.length === 1 ? "" : "s"} skipped:\n${r.errors.join("\n")}`,
+            },
+      );
+    } catch (e) {
+      setNotice({
+        ok: false,
+        text: `Import failed: ${String(e instanceof Error ? e.message : e)}`,
+      });
+    }
+  };
+
   const remove = (id: number) => {
     void backend.forgetRow(id);
     dispatch({ type: "remove", id });
@@ -156,6 +180,15 @@ export default function App({ backend = tauriBackend }: { backend?: Backend }) {
           onClick={() => dispatch({ type: "add", zone: info?.system_zone ?? "UTC" })}
         >
           + Add window
+        </button>
+        <button
+          type="button"
+          className="add-row import-csv"
+          disabled={state.running}
+          title="Start date, time, zone, end date, time, zone per line, e.g. 1/15/2026,08:00,EST,1/15/2026,12:00,EST"
+          onClick={() => void importCsv()}
+        >
+          Import CSV…
         </button>
         {notice && (
           <p className={notice.ok ? "notice" : "notice notice-error"} role="status">

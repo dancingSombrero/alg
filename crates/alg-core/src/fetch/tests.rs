@@ -60,6 +60,7 @@ fn ok(day: Date, fetches: Vec<TraceFetch>) -> DayFetch {
     DayFetch {
         day,
         result: Ok(fetches),
+        unpublished: false,
     }
 }
 
@@ -97,6 +98,7 @@ fn a_failed_day_is_an_error_for_the_windows_covering_it() {
         DayFetch {
             day: D7,
             result: Err("2026-12-07: HTTP 503 from https://example.invalid".into()),
+            unpublished: false,
         },
         ok(D8, vec![fetch(D8, Source::Prod, Some(B738))]),
     ];
@@ -220,4 +222,36 @@ fn fallback_and_registration_warnings() {
         "{kinds:?}"
     );
     assert_eq!(kinds[1], &Warning::FallbackUsed { days: vec![D8] });
+}
+
+#[test]
+fn an_unreleased_day_in_a_recent_window_is_no_data_not_a_failure() {
+    let unreleased = |day: Date| DayFetch {
+        day,
+        result: Err(format!(
+            "no release for {day}: none matches best; listed: none"
+        )),
+        unpublished: true,
+    };
+    let aircraft = n3731t("N3731T");
+    // Ends 4 h before NOW: may not be published yet.
+    let recent = utc_window("2026-12-10 04:00", "2026-12-10 08:00");
+    assert!(recent.warnings.contains(&WindowWarning::MayNotBePublished));
+    let o = assemble(&aircraft, &recent, &[unreleased(date(2026, 12, 10))]).unwrap();
+    assert_eq!(o.assessment.status, Status::Red);
+    assert_eq!(o.assessment.summary, NOT_PUBLISHED);
+    assert!(!o.has_archive());
+
+    // An older day without a release is still a failure.
+    let old = utc_window("2026-12-08 04:00", "2026-12-08 08:00");
+    let o = assemble(&aircraft, &old, &[unreleased(D8)]).unwrap();
+    assert_eq!(o.assessment.status, Status::Error);
+
+    // So is a recent day that failed for another reason.
+    let failed = DayFetch {
+        unpublished: false,
+        ..unreleased(date(2026, 12, 10))
+    };
+    let o = assemble(&aircraft, &recent, &[failed]).unwrap();
+    assert_eq!(o.assessment.status, Status::Error);
 }
