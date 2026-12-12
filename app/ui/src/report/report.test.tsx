@@ -7,6 +7,7 @@ import { breaks, positionAt, runs, tickText, BREAK_MS } from "./segments";
 import { rampAt, timeColour } from "./timeColour";
 import { duration, feet } from "./format";
 import { latLon, pagePlan, SUMMARY_ROWS_PER_PAGE } from "./pages";
+import { niceStep, sharedTicks } from "./scales";
 
 describe("report page", () => {
   it("renders the header, summary, legs and sources of a single report", async () => {
@@ -35,8 +36,10 @@ describe("report page", () => {
       screen.getByText(/Contains data from adsb.lol, made available under ODbL 1.0./),
     ).toBeInTheDocument();
     expect(screen.getByText("Relevant dataset can be furnished upon request.")).toBeInTheDocument();
-    // The profile draws its two panels.
-    expect(document.querySelectorAll(".profile svg").length).toBeGreaterThanOrEqual(2);
+    // The profile: one chart, altitude on the left axis and speed on the right.
+    expect(document.querySelectorAll(".profile .chart")).toHaveLength(1);
+    expect(screen.getByText("Altitude, ft")).toBeInTheDocument();
+    expect(screen.getByText("Speed, kt")).toBeInTheDocument();
     // One page: no page number.
     expect(document.querySelector(".page-no")).toBeNull();
     expect(document.querySelector(".page.numbered")).toBeNull();
@@ -145,6 +148,22 @@ describe("embedded map tiles", () => {
     } finally {
       block.remove();
     }
+  });
+});
+
+describe("profile scales", () => {
+  it("puts the speed ticks on the altitude gridlines", () => {
+    // 3,500 ft and 119 kt (a light aircraft): 1k ft steps and 50 kt steps.
+    const t = sharedTicks(3500, 119);
+    expect(t.ticks).toEqual([0, 1000, 2000, 3000]);
+    expect(t.speedStep).toBe(50);
+    expect(t.toAlt(100)).toBe(2000);
+    // An airliner: 44,000 ft and 540 kt: 10k ft and 150 kt steps.
+    const a = sharedTicks(44000, 540);
+    expect(a.ticks).toEqual([0, 10000, 20000, 30000, 40000]);
+    expect(a.speedStep).toBe(150);
+    expect(niceStep(34)).toBe(50);
+    expect(niceStep(0.3)).toBe(0.5);
   });
 });
 

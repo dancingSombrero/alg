@@ -1,7 +1,9 @@
-// The profile: altitude above, speed below, on one shared time axis (the
-// window, with the map's ticks). Two panels rather than two y-axes on one.
+// The profile: altitude and speed on one chart over the window's time axis
+// (with the map's ticks). Altitude reads on the left axis, speed on the
+// right; the speed scale is chosen so its ticks fall on the altitude
+// gridlines, so the two share one grid (at the user's request, P4).
 // Barometric altitude is coloured by time like the map track; geometric
-// altitude is dotted. Ground speed is solid, IAS dotted.
+// altitude is dotted. Ground speed is solid black, IAS dotted.
 
 import { useEffect, useRef } from "react";
 import * as Plot from "@observablehq/plot";
@@ -9,6 +11,7 @@ import type { WindowReport } from "./model";
 import { runs, tickText } from "./segments";
 import { timeColour } from "./timeColour";
 import { waitFor } from "./ready";
+import { sharedTicks } from "./scales";
 
 const INK = "#191919";
 const INK_2 = "#666666";
@@ -121,9 +124,13 @@ function extent(values: (number | null)[], pad: number): [number, number] {
   return [Math.min(0, lo), hi + p];
 }
 
-function altitudeChart(w: WindowReport, data: Row[], width: number, height: number) {
+function profileChart(w: WindowReport, data: Row[], width: number, height: number) {
   const colour = timeColour(w.start.ms, w.end.ms);
-  const [lo, hi] = extent([...w.series.alt_baro, ...w.series.alt_geom], 500);
+  const [lo, altHi] = extent([...w.series.alt_baro, ...w.series.alt_geom], 500);
+  const [, speedHi] = extent([...w.series.gs, ...w.series.ias], 20);
+  const { altStep, speedStep, ticks, toAlt } = sharedTicks(altHi, speedHi);
+  // The top: room for both the altitude and the (scaled) speed.
+  const hi = Math.max(altHi, toAlt(speedHi));
   const band = (hi - lo) * 0.04;
   // Baro altitude as short time-coloured links between consecutive points.
   const links: { a: Row; b: Row }[] = [];
@@ -133,23 +140,29 @@ function altitudeChart(w: WindowReport, data: Row[], width: number, height: numb
     if (a.run === b.run && a.baro !== null && b.baro !== null) links.push({ a, b });
   }
   const ground = groundSpans(w).map(([a, b]) => ({ a: new Date(a), b: new Date(b) }));
+  const kt = (v: number | null) => (v === null ? null : toAlt(v));
   return Plot.plot({
     width,
     height,
     marginLeft: 52,
-    marginRight: 12,
+    marginRight: 44,
     marginTop: 8,
-    marginBottom: 6,
+    marginBottom: 30,
     style: { fontSize: "10px", color: INK_2, background: "transparent" },
-    x: xAxis(w, false),
-    y: {
-      domain: [lo, hi],
-      grid: true,
-      label: null,
-      tickFormat: (v: number) => `${(v / 1000).toLocaleString("en-US")}k`,
-      ticks: 4,
-    },
+    x: xAxis(w, true),
+    y: { domain: [lo, hi], label: null },
     marks: [
+      Plot.gridY(ticks),
+      Plot.axisY(ticks, {
+        anchor: "left",
+        label: null,
+        tickFormat: (v: number) => `${(v / 1000).toLocaleString("en-US")}k`,
+      }),
+      Plot.axisY(ticks, {
+        anchor: "right",
+        label: null,
+        tickFormat: (v: number) => String(Math.round((v / altStep) * speedStep)),
+      }),
       ...gapMarks(w, lo, hi),
       Plot.rect(ground, { x1: "a", x2: "b", y1: lo, y2: lo + band, fill: GROUND }),
       Plot.line(data, {
@@ -169,51 +182,37 @@ function altitudeChart(w: WindowReport, data: Row[], width: number, height: numb
         strokeWidth: 2,
         strokeLinecap: "round",
       }),
-      ...legMarks(w, hi),
-      Plot.tip(
-        data.filter((d) => d.baro !== null),
-        Plot.pointerX({
-          x: "t",
-          y: "baro",
-          title: (d: Row) =>
-            `${d.t.toISOString().slice(11, 19)}Z\n${d.baro} ft baro${d.geom !== null ? `\n${d.geom} ft geom` : ""}`,
-        }),
-      ),
-    ],
-  });
-}
-
-function speedChart(w: WindowReport, data: Row[], width: number, height: number) {
-  const [, hi] = extent([...w.series.gs, ...w.series.ias], 20);
-  return Plot.plot({
-    width,
-    height,
-    marginLeft: 52,
-    marginRight: 12,
-    marginTop: 8,
-    marginBottom: 30,
-    style: { fontSize: "10px", color: INK_2, background: "transparent" },
-    x: xAxis(w, true),
-    y: { domain: [0, hi], grid: true, label: null, ticks: 3 },
-    marks: [
-      ...gapMarks(w, 0, hi),
       Plot.line(data, {
         x: "t",
-        y: "ias",
+        y: (d: Row) => kt(d.ias),
         z: "run",
         stroke: INK_2,
         strokeWidth: 1.25,
         strokeDasharray: "1.5 2.5",
       }),
-      Plot.line(data, { x: "t", y: "gs", z: "run", stroke: INK, strokeWidth: 1.5 }),
+      Plot.line(data, {
+        x: "t",
+        y: (d: Row) => kt(d.gs),
+        z: "run",
+        stroke: INK,
+        strokeWidth: 1.5,
+      }),
       ...legMarks(w, hi),
       Plot.tip(
-        data.filter((d) => d.gs !== null),
+        data.filter((d) => d.baro !== null || d.gs !== null),
         Plot.pointerX({
           x: "t",
-          y: "gs",
+          y: (d: Row) => d.baro ?? kt(d.gs),
           title: (d: Row) =>
-            `${d.t.toISOString().slice(11, 19)}Z\n${d.gs} kt GS${d.ias !== null ? `\n${d.ias} kt IAS` : ""}`,
+            [
+              `${d.t.toISOString().slice(11, 19)}Z`,
+              d.baro !== null ? `${d.baro} ft baro` : null,
+              d.geom !== null ? `${d.geom} ft geom` : null,
+              d.gs !== null ? `${d.gs} kt GS` : null,
+              d.ias !== null ? `${d.ias} kt IAS` : null,
+            ]
+              .filter(Boolean)
+              .join("\n"),
         }),
       ),
     ],
@@ -222,61 +221,55 @@ function speedChart(w: WindowReport, data: Row[], width: number, height: number)
 
 /** Width of the profile in CSS px: the page's content width (7.4 in at 96 px/in). */
 export const PROFILE_WIDTH = 710;
-/** Chart heights in CSS px. The chart boxes take them before the charts are
- * drawn, so the page's layout (and the map's fit, which measures the map
- * when it is created) is final from the first render. */
-const ALT_HEIGHT = 128;
-const SPEED_HEIGHT = 112;
+/** Chart height in CSS px. The chart box takes it before the chart is drawn,
+ * so the page's layout (and the map's fit, which measures the map when it is
+ * created) is final from the first render. */
+const CHART_HEIGHT = 190;
 
 export default function Profile({ w }: { w: WindowReport }) {
-  const alt = useRef<HTMLDivElement>(null);
-  const spd = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const done = waitFor(`profile-${w.number}`);
     const data = rows(w);
-    const a = altitudeChart(w, data, PROFILE_WIDTH, ALT_HEIGHT);
-    const b = speedChart(w, data, PROFILE_WIDTH, SPEED_HEIGHT);
-    alt.current?.replaceChildren(a);
-    spd.current?.replaceChildren(b);
+    const chart = profileChart(w, data, PROFILE_WIDTH, CHART_HEIGHT);
+    box.current?.replaceChildren(chart);
     done();
-    return () => {
-      a.remove();
-      b.remove();
-    };
+    return () => chart.remove();
   }, [w]);
 
   const hasGeom = w.series.alt_geom.some((v) => v !== null);
   const hasIas = w.series.ias.some((v) => v !== null);
   return (
     <section className="profile" aria-label="Altitude and speed profile">
-      <div className="panel-title">
-        <span className="panel-name">Altitude, ft</span>
-        <span className="key">
-          <span className="swatch swatch-time" /> barometric (colour = time, as on the map)
-        </span>
-        {hasGeom && (
+      <div className="panel-title panel-split">
+        <span className="panel-keys">
+          <span className="panel-name">Altitude, ft</span>
           <span className="key">
-            <span className="swatch swatch-dotted" /> geometric
+            <span className="swatch swatch-time" /> barometric (colour = time, as on the map)
           </span>
-        )}
-        <span className="key">
-          <span className="swatch swatch-ground" /> on the ground
+          {hasGeom && (
+            <span className="key">
+              <span className="swatch swatch-dotted" /> geometric
+            </span>
+          )}
+          <span className="key">
+            <span className="swatch swatch-ground" /> on the ground
+          </span>
+        </span>
+        <span className="panel-keys">
+          <span className="key">
+            <span className="swatch swatch-solid" /> ground speed
+          </span>
+          {hasIas && (
+            <span className="key">
+              <span className="swatch swatch-dotted" /> indicated airspeed
+            </span>
+          )}
+          <span className="panel-name">Speed, kt</span>
         </span>
       </div>
-      <div className="chart" ref={alt} style={{ height: ALT_HEIGHT }} />
-      <div className="panel-title">
-        <span className="panel-name">Speed, kt</span>
-        <span className="key">
-          <span className="swatch swatch-solid" /> ground speed
-        </span>
-        {hasIas && (
-          <span className="key">
-            <span className="swatch swatch-dotted" /> indicated airspeed
-          </span>
-        )}
-      </div>
-      <div className="chart" ref={spd} style={{ height: SPEED_HEIGHT }} />
+      <div className="chart" ref={box} style={{ height: CHART_HEIGHT }} />
       <div className="axis-note">
         {w.tick_zone === "UTC"
           ? "Time, UTC"

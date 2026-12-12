@@ -211,11 +211,12 @@ p {
   color: var(--ink-2);
 }
 
-/* 4.3 in, shrinking (to 3.4 in at most) if the rest of the page needs room. */
+/* At least 4.3 in: it takes the room the rest of the page leaves (and could
+   shrink to 3.4 in if the rest needed more). */
 .map {
   position: relative;
   width: 100%;
-  flex: 0 1 4.3in;
+  flex: 1 1 4.3in;
   min-height: 3.4in;
   background: #eef1f4;
   border: 1px solid var(--rule);
@@ -302,6 +303,17 @@ p {
   gap: 2px 12px;
   font-size: 8pt;
   color: var(--ink-2);
+  align-items: center;
+}
+
+.panel-split {
+  justify-content: space-between;
+}
+
+.panel-keys {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
   align-items: center;
 }
 
