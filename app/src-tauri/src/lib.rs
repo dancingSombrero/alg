@@ -32,6 +32,7 @@ pub fn run() {
             commands::aircraft_db_status,
             commands::resolve_aircraft,
             commands::check_window,
+            commands::import_windows,
             commands::generate,
             commands::forget_row,
             commands::save_archive,

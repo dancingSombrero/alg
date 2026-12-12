@@ -3,7 +3,15 @@
 
 import { vi } from "vitest";
 import type { Backend } from "./backend";
-import type { AircraftInfo, JobEvent, Row, WindowCheck, WindowInput, WindowResult } from "./tauri";
+import type {
+  AircraftInfo,
+  ImportOut,
+  JobEvent,
+  Row,
+  WindowCheck,
+  WindowInput,
+  WindowResult,
+} from "./tauri";
 
 export const N3731T: AircraftInfo = {
   ok: true,
@@ -68,6 +76,7 @@ export function result(id: number, over: Partial<WindowResult> = {}): WindowResu
 export interface FakeOptions {
   check?: (w: WindowInput) => WindowCheck;
   generate?: (rows: Row[], onEvent: (e: JobEvent) => void) => Promise<WindowResult[]>;
+  imported?: ImportOut | null;
 }
 
 export function fakeBackend(o: FakeOptions = {}) {
@@ -95,6 +104,7 @@ export function fakeBackend(o: FakeOptions = {}) {
       async (_a: string, rows: Row[], onEvent: (e: JobEvent) => void) =>
         o.generate?.(rows, onEvent) ?? rows.map((r) => result(r.id)),
     ),
+    importWindows: vi.fn(async () => o.imported ?? null),
     forgetRow: vi.fn(async () => {}),
     saveArchive: vi.fn(async () => "C:\\out\\file.zip"),
     saveReport: vi.fn(async () => "C:\\out\\file.pdf"),

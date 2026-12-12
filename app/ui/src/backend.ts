@@ -8,6 +8,7 @@ import type {
   AircraftInfo,
   AppInfo,
   DbInfo,
+  ImportOut,
   JobEvent,
   Row,
   WindowCheck,
@@ -24,6 +25,8 @@ export interface Backend {
   onAircraftDb(f: (d: DbInfo) => void): Promise<() => void>;
   resolveAircraft(input: string): Promise<AircraftInfo>;
   checkWindow(input: WindowInput): Promise<WindowCheck>;
+  /** Asks for a CSV file of windows; null if cancelled. */
+  importWindows(): Promise<ImportOut | null>;
   generate(aircraft: string, rows: Row[], onEvent: (e: JobEvent) => void): Promise<WindowResult[]>;
   forgetRow(id: number): Promise<void>;
   saveArchive(ids: number[], combined: boolean): Promise<string | null>;
@@ -41,6 +44,7 @@ export const tauriBackend: Backend = tauri.isTauri()
       onAircraftDb: tauri.onAircraftDb,
       resolveAircraft: tauri.resolveAircraft,
       checkWindow: tauri.checkWindow,
+      importWindows: tauri.importWindows,
       generate: tauri.generate,
       forgetRow: tauri.forgetRow,
       saveArchive: tauri.saveArchive,
@@ -54,6 +58,7 @@ export const tauriBackend: Backend = tauri.isTauri()
       onAircraftDb: () => Promise.resolve(() => {}),
       resolveAircraft: notConnected,
       checkWindow: notConnected,
+      importWindows: notConnected,
       generate: notConnected,
       forgetRow: () => Promise.resolve(),
       saveArchive: notConnected,

@@ -257,7 +257,11 @@ button {
 .menu-list button:focus {
   background: #ddf4ff;
 }
+.import-csv {
+  margin-left: 8px;
+}
 .notice {
+  white-space: pre-line;
   font-size: 0.85rem;
   color: #1a7f37;
   overflow-wrap: anywhere;

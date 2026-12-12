@@ -45,14 +45,19 @@ impl From<FoldArg> for Fold {
 pub struct WindowArgs {
     /// Window start, local time "YYYY-MM-DD HH:MM". Repeat --from/--to for more
     /// windows; they pair up in order.
-    #[arg(long, required = true)]
+    #[arg(long, required_unless_present = "windows_csv")]
     from: Vec<String>,
     /// Window end, local time (exclusive).
-    #[arg(long, required = true)]
+    #[arg(long, required_unless_present = "windows_csv")]
     to: Vec<String>,
     /// IANA time zone of the starts (and the ends, unless --to-tz), e.g. America/New_York.
-    #[arg(long)]
-    tz: String,
+    #[arg(long, required_unless_present = "windows_csv")]
+    tz: Option<String>,
+    /// Read the windows from a CSV file instead: start date, time, zone, end
+    /// date, time, zone per line (e.g. 1/15/2026,08:00,EST,1/15/2026,12:00,EST),
+    /// as the app's Import CSV reads it.
+    #[arg(long, value_name = "FILE", conflicts_with_all = ["from", "to", "tz", "to_tz", "fold", "to_fold"])]
+    windows_csv: Option<PathBuf>,
     /// IANA time zone of the ends.
     #[arg(long)]
     to_tz: Option<String>,
@@ -97,6 +102,10 @@ pub struct FetchArgs {
 
 /// Parses the windows; an error names the window.
 pub fn windows(a: &WindowArgs, now: Timestamp) -> anyhow::Result<Vec<Window>> {
+    if let Some(path) = &a.windows_csv {
+        return csv_windows(path, now);
+    }
+    let tz = a.tz.as_deref().unwrap_or_default();
     if a.from.len() != a.to.len() {
         bail!(
             "{} --from but {} --to: give one --to for each --from",
@@ -104,14 +113,14 @@ pub fn windows(a: &WindowArgs, now: Timestamp) -> anyhow::Result<Vec<Window>> {
             a.to.len()
         );
     }
-    let end_zone = a.to_tz.as_deref().unwrap_or(&a.tz);
+    let end_zone = a.to_tz.as_deref().unwrap_or(tz);
     let start_fold = a.fold.map(Fold::from);
     let end_fold = a.to_fold.map(Fold::from).or(start_fold);
     let mut out = Vec::new();
     for (i, (from, to)) in a.from.iter().zip(&a.to).enumerate() {
         let n = i + 1;
         let parsed = (|| {
-            let mut start = Bound::parse(Which::Start, from, &a.tz)?;
+            let mut start = Bound::parse(Which::Start, from, tz)?;
             let mut end = Bound::parse(Which::End, to, end_zone)?;
             start.fold = start_fold;
             end.fold = end_fold;
@@ -128,6 +137,32 @@ pub fn windows(a: &WindowArgs, now: Timestamp) -> anyhow::Result<Vec<Window>> {
             ),
             Err(e) => bail!("window {n}: {e}"),
         }
+    }
+    Ok(out)
+}
+
+/// The windows of a CSV file; any bad line or window fails, naming its line.
+fn csv_windows(path: &std::path::Path, now: Timestamp) -> anyhow::Result<Vec<Window>> {
+    let text =
+        std::fs::read_to_string(path).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+    let import = alg_core::import::windows_csv(&text);
+    let mut errors: Vec<String> = import
+        .errors
+        .iter()
+        .map(|e| format!("line {}: {}", e.line, e.text))
+        .collect();
+    let mut out = Vec::new();
+    for w in &import.windows {
+        match w.input.window(now) {
+            Ok(win) => out.push(win),
+            Err(e) => errors.push(format!("line {}: {e}", w.line)),
+        }
+    }
+    if !errors.is_empty() {
+        bail!("{}:\n  {}", path.display(), errors.join("\n  "));
+    }
+    if out.is_empty() {
+        bail!("{}: no windows", path.display());
     }
     Ok(out)
 }

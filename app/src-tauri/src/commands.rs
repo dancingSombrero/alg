@@ -335,6 +335,49 @@ async fn ask_path(
     rx.await.ok().flatten().and_then(|p| p.into_path().ok())
 }
 
+/// Windows read from a CSV file the user picks (`alg_core::import`).
+#[derive(Debug, Clone, Serialize)]
+pub struct ImportOut {
+    /// The file's name, for the notice.
+    pub file: String,
+    pub windows: Vec<WindowInput>,
+    /// `line N: why`, for each line that could not be read.
+    pub errors: Vec<String>,
+}
+
+/// Asks for a CSV file and reads its windows; `None` if cancelled.
+#[tauri::command]
+pub async fn import_windows(app: AppHandle) -> CmdResult<Option<ImportOut>> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .add_filter("CSV", &["csv", "txt"])
+        .pick_file(move |p| {
+            let _ = tx.send(p);
+        });
+    let Some(path) = rx.await.ok().flatten().and_then(|p| p.into_path().ok()) else {
+        return Ok(None);
+    };
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(Some(import_out(&path, &text)))
+}
+
+fn import_out(path: &std::path::Path, text: &str) -> ImportOut {
+    let r = alg_core::import::windows_csv(text);
+    ImportOut {
+        file: path.file_name().map_or_else(
+            || path.display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        ),
+        windows: r.windows.into_iter().map(|w| w.input).collect(),
+        errors: r
+            .errors
+            .iter()
+            .map(|e| format!("line {}: {}", e.line, e.text))
+            .collect(),
+    }
+}
+
 /// Saves the archive of one row, or with `combined` the combined archive of
 /// `ids` (in that order). Returns the path, or `None` if cancelled.
 #[tauri::command]
@@ -552,6 +595,21 @@ pub async fn save_pdf(app: AppHandle, stem: String, contents: String) -> CmdResu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn imports_windows_with_line_errors() {
+        let out = import_out(
+            std::path::Path::new("C:/x/timeframes.csv"),
+            "Start Date,Start Time,Start TZ,End Date,End Time,End TZ\n\
+             1/15/2026,08:00:00,EST,1/15/2026,12:00:00,EST\n\
+             7/15/2026,08:00:00,EST,7/15/2026,12:00:00,EST\n",
+        );
+        assert_eq!(out.file, "timeframes.csv");
+        assert_eq!(out.windows.len(), 1);
+        assert_eq!(out.windows[0].start, "2026-01-15T08:00");
+        assert_eq!(out.errors.len(), 1);
+        assert!(out.errors[0].starts_with("line 3: start: EST is not in effect"));
+    }
 
     #[test]
     fn core_version_matches_core() {

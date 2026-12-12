@@ -35,6 +35,8 @@ export type Action =
   | { type: "aircraft"; text: string }
   | { type: "info"; info: AircraftInfo | null }
   | { type: "add"; zone: string }
+  /** Rows read from a CSV file: they replace blank rows, else follow the others. */
+  | { type: "import"; inputs: WindowInput[] }
   | { type: "remove"; id: number }
   | { type: "edit"; id: number; patch: Partial<WindowInput> }
   | { type: "check"; id: number; check: WindowCheck }
@@ -98,6 +100,18 @@ export function reduce(s: FormState, a: Action): FormState {
       if (last?.end_zone) input.end_zone = last.end_zone;
       const row = { id: s.nextId, input, check: null, progress: null, result: null };
       return { ...s, rows: [...s.rows, row], nextId: s.nextId + 1 };
+    }
+    case "import": {
+      if (a.inputs.length === 0) return s;
+      const kept = s.rows.filter((r) => r.input.start !== "" || r.input.end !== "");
+      const rows = a.inputs.map((input, i) => ({
+        id: s.nextId + i,
+        input,
+        check: null,
+        progress: null,
+        result: null,
+      }));
+      return { ...s, rows: [...kept, ...rows], nextId: s.nextId + rows.length };
     }
     case "remove":
       return { ...s, rows: s.rows.filter((r) => r.id !== a.id) };
