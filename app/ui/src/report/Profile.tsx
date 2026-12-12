@@ -222,6 +222,11 @@ function speedChart(w: WindowReport, data: Row[], width: number, height: number)
 
 /** Width of the profile in CSS px: the page's content width (7.4 in at 96 px/in). */
 export const PROFILE_WIDTH = 710;
+/** Chart heights in CSS px. The chart boxes take them before the charts are
+ * drawn, so the page's layout (and the map's fit, which measures the map
+ * when it is created) is final from the first render. */
+const ALT_HEIGHT = 128;
+const SPEED_HEIGHT = 112;
 
 export default function Profile({ w }: { w: WindowReport }) {
   const alt = useRef<HTMLDivElement>(null);
@@ -230,8 +235,8 @@ export default function Profile({ w }: { w: WindowReport }) {
   useEffect(() => {
     const done = waitFor(`profile-${w.number}`);
     const data = rows(w);
-    const a = altitudeChart(w, data, PROFILE_WIDTH, 128);
-    const b = speedChart(w, data, PROFILE_WIDTH, 112);
+    const a = altitudeChart(w, data, PROFILE_WIDTH, ALT_HEIGHT);
+    const b = speedChart(w, data, PROFILE_WIDTH, SPEED_HEIGHT);
     alt.current?.replaceChildren(a);
     spd.current?.replaceChildren(b);
     done();
@@ -259,7 +264,7 @@ export default function Profile({ w }: { w: WindowReport }) {
           <span className="swatch swatch-ground" /> on the ground
         </span>
       </div>
-      <div className="chart" ref={alt} />
+      <div className="chart" ref={alt} style={{ height: ALT_HEIGHT }} />
       <div className="panel-title">
         <span className="panel-name">Speed, kt</span>
         <span className="key">
@@ -271,7 +276,7 @@ export default function Profile({ w }: { w: WindowReport }) {
           </span>
         )}
       </div>
-      <div className="chart" ref={spd} />
+      <div className="chart" ref={spd} style={{ height: SPEED_HEIGHT }} />
       <div className="axis-note">
         {w.tick_zone === "UTC"
           ? "Time, UTC"

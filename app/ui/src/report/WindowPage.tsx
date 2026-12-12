@@ -166,32 +166,60 @@ function Sources({ report, w }: { report: Report; w: WindowReport }) {
   );
 }
 
+/** The heading of a window's continuation page. */
+function ContinuedHeader({ report, w }: { report: Report; w: WindowReport }) {
+  return (
+    <header className="page-header">
+      <h1>{report.aircraft.title}</h1>
+      <p className="period">
+        {w.period_local}
+        <span className="utc"> · flight {w.number}, continued</span>
+      </p>
+    </header>
+  );
+}
+
+/** Window `w`'s page, and a continuation page with its data sources when
+ * `sourcesApart` (pages.ts). `page` is the first page's number, if numbered. */
 export default function WindowPage({
   report,
   w,
   tiles,
   page = null,
+  sourcesApart = false,
 }: {
   report: Report;
   w: WindowReport;
   tiles: Tiles;
   page?: PageNo;
+  sourcesApart?: boolean;
 }) {
+  const className = page ? "page numbered" : "page";
+  const next = page && { n: page.n + 1, of: page.of };
   return (
     <>
-      <article
-        className={page ? "page numbered" : "page"}
-        data-window={w.number}
-        data-page={page?.n ?? 1}
-      >
+      <article className={className} data-window={w.number} data-page={page?.n ?? 1}>
         <Header report={report} w={w} />
         <Summary w={w} />
         <MapView w={w} tiles={tiles} />
         <TimeKey w={w} />
         <Profile w={w} />
-        <Sources report={report} w={w} />
+        {!sourcesApart && <Sources report={report} w={w} />}
       </article>
       <PageNumber page={page} />
+      {sourcesApart && (
+        <>
+          <article
+            className={`${className} continued`}
+            data-window={w.number}
+            data-page={next?.n ?? 2}
+          >
+            <ContinuedHeader report={report} w={w} />
+            <Sources report={report} w={w} />
+          </article>
+          <PageNumber page={next} />
+        </>
+      )}
     </>
   );
 }
