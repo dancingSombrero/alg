@@ -77,7 +77,8 @@ pub struct Aircraft {
     pub db_flags: DbFlags,
     /// The set flags in words (`military`, `interesting`, `PIA`, `LADD`).
     pub db_flags_text: Vec<&'static str>,
-    /// `N3731T (a4417d) · B738 BOEING 737-800`
+    /// `N3731T · B738 BOEING 737-800` (the hex instead of the registration
+    /// when there is none; the pages show the hex on the next line).
     pub title: String,
 }
 
@@ -353,10 +354,7 @@ fn aircraft(r: &Resolution, header: Option<&Trace>) -> Aircraft {
         None => rec.map(|r| r.flags).unwrap_or_default(),
     };
     let hex = header.map_or_else(|| r.hex.to_string(), |h| h.icao.clone());
-    let mut title = match &registration {
-        Some(reg) => format!("{reg} ({hex})"),
-        None => hex.clone(),
-    };
+    let mut title = registration.clone().unwrap_or_else(|| hex.clone());
     let ty: Vec<&str> = [type_code.as_deref(), description.as_deref()]
         .into_iter()
         .flatten()

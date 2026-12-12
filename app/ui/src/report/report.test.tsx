@@ -14,11 +14,18 @@ describe("report page", () => {
     const report = parseReport(single_);
     render(<ReportDocument report={report} tiles="none" />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      "N3731T (a4417d) · B738 BOEING 737-800",
+      "N3731T · B738 BOEING 737-800",
     );
     expect(screen.getByText(/2026-12-08 07:18 EST – 07:21 EST/)).toBeInTheDocument();
     expect(screen.getByText(/2026-12-08 12:18 – 12:21 UTC/)).toBeInTheDocument();
-    expect(screen.getByText(/generated 2026-12-10 14:30 EST/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/^ADS-B track log · generated 2026-12-10 14:30 EST$/),
+    ).toBeInTheDocument();
+    // The hex on its own line, with the owner; no "DB flags: none".
+    expect(document.querySelector(".ident")).toHaveTextContent(/^HEX ID: a4417d$/);
+    expect(document.body.textContent).not.toMatch(/DB flags/);
+    expect(document.querySelector(".period")).toHaveTextContent(/^Timeframe: 2026-12-08/);
+    expect(document.querySelector(".tool")).toHaveTextContent(/^alg \S+$/);
     expect(screen.getByText("1 warning")).toBeInTheDocument();
     expect(screen.getByText(/window ends while the aircraft is airborne/)).toBeInTheDocument();
     const legs = screen.getByRole("table");
@@ -45,12 +52,38 @@ describe("report page", () => {
     expect(document.querySelector(".page.numbered")).toBeNull();
   });
 
+  it("shows DB markers and the owner beside the hex only when known", () => {
+    const r = parseReport(single_);
+    render(
+      <ReportDocument
+        report={{
+          ...r,
+          aircraft: {
+            ...r.aircraft,
+            owner: "DELTA AIR LINES INC",
+            db_flags_text: ["military", "LADD"],
+          },
+        }}
+        tiles="none"
+      />,
+    );
+    expect(document.querySelector(".ident")).toHaveTextContent(
+      /^HEX ID: a4417d · Military · LADD · Owner: DELTA AIR LINES INC$/,
+    );
+  });
+
   it("renders a summary page, then one page per window, and reports ready", async () => {
     render(<ReportDocument report={parseReport(combined)} tiles="none" />);
     const pages = document.querySelectorAll("article.page");
     expect(pages).toHaveLength(3);
     expect(pages[0]).toHaveClass("summary-page");
-    expect(screen.getByText(/Combined ADS-B track log · 2 flights/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/^Combined ADS-B track log · 2 flights · generated /),
+    ).toBeInTheDocument();
+    expect(
+      within(pages[0] as HTMLElement).getByRole("columnheader", { name: "Timeframe" }),
+    ).toBeInTheDocument();
+    expect(pages[0]!.querySelector(".period")).toBeNull();
     const summary = within(pages[0] as HTMLElement);
     const body = summary.getAllByRole("row").slice(1);
     expect(body).toHaveLength(2);
@@ -58,7 +91,11 @@ describe("report page", () => {
     expect(within(body[0]!).getAllByRole("cell").at(-1)).toHaveTextContent("2");
     expect(within(body[1]!).getAllByRole("cell").at(-1)).toHaveTextContent("3");
     expect(within(body[0]!).getByText("25.8007° N, 80.3011° W")).toBeInTheDocument();
-    expect(screen.getAllByText(/flight \d of 2$/)).toHaveLength(2);
+    // Each flight page names itself in its header, not in its footer.
+    expect(screen.getAllByText(/^ADS-B track log · flight \d of 2 · generated /)).toHaveLength(2);
+    expect([...document.querySelectorAll(".tool")].map((t) => t.textContent)).not.toContain(
+      expect.stringMatching(/flight/),
+    );
     // The page number follows each page, centred in its bottom margin.
     const numbers = [...pages].map((p) => p.nextElementSibling);
     expect(numbers.map((n) => n?.className)).toEqual(["page-no", "page-no", "page-no"]);

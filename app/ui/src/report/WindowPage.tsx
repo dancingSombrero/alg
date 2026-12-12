@@ -23,21 +23,45 @@ export function StatusBadge({ status, count }: { status: Status; count: number }
   );
 }
 
-function Header({ report, w }: { report: Report; w: WindowReport }) {
+/** DB flag names as shown beside the hex. */
+const FLAG: Record<string, string> = {
+  military: "Military",
+  interesting: "Interesting",
+  PIA: "PIA",
+  LADD: "LADD",
+};
+
+/** Second header line: `HEX ID: a4417d [· markers] [· Owner: …]`. Missing
+ * fields (an owner withheld for privacy) are left out. */
+export function Ident({ report }: { report: Report }) {
   const a = report.aircraft;
   return (
+    <p className="ident">
+      HEX ID: {a.hex}
+      {a.db_flags_text.map((f) => (
+        <span key={f}> · {FLAG[f] ?? f}</span>
+      ))}
+      {a.owner && <> · Owner: {a.owner}</>}
+    </p>
+  );
+}
+
+function Header({ report, w }: { report: Report; w: WindowReport }) {
+  const combined = report.kind === "combined";
+  return (
     <header className="page-header">
-      <h1>{a.title}</h1>
+      <h1>{report.aircraft.title}</h1>
+      <Ident report={report} />
       <p className="period">
-        {w.period_local}
+        Timeframe: {w.period_local}
         {w.start.zone !== "UTC" || w.end.zone !== "UTC" ? (
           <span className="utc"> ({w.period_utc})</span>
         ) : null}
       </p>
       <p className="generated">
-        ADS-B track log, generated {report.generated_local}
-        {a.owner && <> · {a.owner}</>} · Aircraft DB flags:{" "}
-        {a.db_flags_text.length ? a.db_flags_text.join(", ") : "none"}
+        ADS-B track log
+        {combined && ` · flight ${w.number} of ${report.windows.length}`} · generated{" "}
+        {report.generated_local}
       </p>
     </header>
   );
@@ -152,8 +176,7 @@ function Sources({ report, w }: { report: Report; w: WindowReport }) {
       <p>{report.attribution.data} Map data and tiles © OpenStreetMap contributors.</p>
       <p>{report.attribution.dataset_note}</p>
       <p className="tool">
-        {report.tool.name} {report.tool.version} · flight {w.number}
-        {report.kind === "combined" && ` of ${report.windows.length}`}
+        {report.tool.name} {report.tool.version}
       </p>
     </footer>
   );
