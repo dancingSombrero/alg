@@ -131,6 +131,14 @@ Branches, in dependency order:
 
 Exit check: in the built app (`scripts/build.ps1`), against the live archive: N3731T with (a) one window, 2026-12-08 11:00–15:00 America/New_York → green; save its PDF, HTML and zip; (b) then add 08:00–10:00 and 15:30–22:00 the same day and press Generate again → only the two new rows fetch (amber, amber); save the combined PDF and combined zip. Every SHA-256 in the zips' manifests matches its file, and the raw traces match the CLI's for the same windows. A DST-overlap time (2026-11-01 01:30 New York) shows the earlier/later choice. The user reviews the app and the saved files and approves; the result is recorded here.
 
+Exit check run (2026-12-11 to 12-12): the user ran the check above in the built app. All 23 SHA-256s in the saved zips' manifests matched their files, the four raw traces were byte-identical to `alg fetch`'s for the same windows, and the DST-overlap time offered earlier/later (a 01:30 EDT start printed as 05:30Z). Changes requested along the way, all merged into local `main`:
+- `p4/browser-exit`, `p4/report-fit`: headless Edge closes cleanly and frees its profile; the report page fits the map and charts before drawing.
+- `p4/html-tiles`: saved HTML embeds its map tiles (OpenStreetMap refuses `file://` pages, which send no Referer).
+- `p4/sources-compact`, `p4/profile-combined`: one line per data source, and altitude and speed on one chart (speed on the right axis), so the map gets the room.
+- The polish in `docs/POLISH.md`: `p4/report-header` (four-line headers, "Timeframe" column, trimmed notes), `p4/warning-text` (shorter warnings in terms of the timeframe), `p4/report-plots` (plots trimmed to the first..last point, thousands on the altitude axis, green ground speed, shorter map facts), `p4/csv-import` (Import CSV… in the app and `--windows-csv` in the CLI, with zone abbreviations checked against the date; a recent window with no release yet is red "not published yet"), and `p4/direct-save` (saved files written in one write, so Windows' ransomware protection warns once per save, not several times).
+
+The CSV regression run (`alg fetch --reg … --windows-csv timeframes.csv --report`, a 12-line file) gave 11 windows with data (5 green, 6 amber) and the most recent row red "not published yet", exit 3; the combined report rendered on 13 pages. The user approved P4 on 2026-12-12.
+
 ### P5) Cache management & polish
 Cache settings panel (usage, available space, size/age retention, clear all or by date range), error UX, packaging and code signing, and a release workflow.
 Exit: an installable release artifact.
