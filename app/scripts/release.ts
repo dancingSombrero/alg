@@ -41,9 +41,10 @@ rmSync(bundles, { recursive: true, force: true });
 run(process.execPath, [join(app, "scripts/bundle.ts")], app);
 
 // The programs must not tell who built them (bundle.ts shortens the paths).
-// The installers are compressed, so what goes into them is checked.
+// The installers are compressed, so what goes into them is checked. A CI
+// machine's home folder names nobody (and holds the checkout).
 const suffix = process.platform === "win32" ? ".exe" : "";
-for (const f of ["alg", "alg-app"]) {
+for (const f of process.env.CI ? [] : ["alg", "alg-app"]) {
   const program = readFileSync(join(root, "target/release", f + suffix));
   for (const encoding of ["latin1", "utf16le"] as const)
     if (program.includes(Buffer.from(homedir(), encoding)))

@@ -24,11 +24,10 @@ pub enum DevCommand {
     },
 }
 
+/// From the repository root. Not an absolute path: that would put the
+/// builder's folder into the released program.
 fn default_recipe() -> &'static str {
-    concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../fixtures/aircraft-db-slice.recipe.json"
-    )
+    "fixtures/aircraft-db-slice.recipe.json"
 }
 
 #[derive(Deserialize)]

@@ -10,11 +10,12 @@
    - `THIRD-PARTY-NOTICES-<target>.txt`
    - `SHA256SUMS`
 4. Install and try it.
-5. To publish, push `main`, then the tag:
+5. Push `main` and test the release workflow without a tag: on GitHub, Actions → Release → **Run workflow** (or `gh workflow run release.yml`). It builds everything and keeps the files as the run's `release-all` artifact.
+6. To publish, push the tag:
 
    ```
    git tag v<version>
-   git push origin main v<version>
+   git push origin v<version>
    ```
 
    `.github/workflows/release.yml` builds the same files on Windows, macOS and Linux and puts them into a **draft** GitHub Release. Check the draft, edit its notes and publish it. Nothing is public as a release until then.

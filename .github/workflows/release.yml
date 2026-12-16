@@ -1,10 +1,12 @@
 # Builds a release on every platform and puts the files into a draft GitHub
-# Release, for a person to check and publish. See docs/RELEASING.md.
+# Release, for a person to check and publish. Started by hand, it does the same
+# without the GitHub Release, as a test. See docs/RELEASING.md.
 name: Release
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -16,6 +18,7 @@ jobs:
   build:
     name: Build (${{ matrix.os }})
     strategy:
+      fail-fast: false
       matrix:
         os: [windows-latest, macos-latest, ubuntu-22.04]
     runs-on: ${{ matrix.os }}
@@ -56,10 +59,19 @@ jobs:
       - name: One folder, one SHA256SUMS
         run: |
           mkdir files
-          for part in parts/*/; do (cd "$part" && sha256sum -c SHA256SUMS); done
+          # Each part keeps its v<version>/ folder.
+          find parts -name SHA256SUMS | while read -r sums; do
+            (cd "$(dirname "$sums")" && sha256sum -c SHA256SUMS)
+          done
           find parts -type f ! -name SHA256SUMS -exec mv -n {} files/ \;
           cd files && sha256sum * > ../SHA256SUMS && mv ../SHA256SUMS .
+          cat SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-all
+          path: files/
       - name: Create the draft
+        if: github.ref_type == 'tag'
         run: gh release create "$TAG" files/* --repo "$REPO" --verify-tag --draft --title "ALG $TAG" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
