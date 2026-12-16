@@ -19,7 +19,7 @@ dependencies = [
 
 [[package]]
 name = "alg-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "alg-core",
  "base64 0.22.1",
@@ -37,7 +37,7 @@ dependencies = [
 
 [[package]]
 name = "alg-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "alg-core",
  "anyhow",
@@ -52,7 +52,7 @@ dependencies = [
 
 [[package]]
 name = "alg-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bytes",
  "dirs 7.0.0",

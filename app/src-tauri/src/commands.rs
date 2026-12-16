@@ -77,6 +77,8 @@ pub fn core_version() -> &'static str {
 pub struct AppInfo {
     pub version: &'static str,
     pub cache_dir: String,
+    /// The system web view the window runs in (WebView2 on Windows).
+    pub webview: Option<String>,
     /// The form's default zone (UTC if the system's has no IANA name).
     pub system_zone: String,
 }
@@ -85,6 +87,7 @@ pub struct AppInfo {
 pub fn app_info(state: State<'_, AppState>) -> AppInfo {
     AppInfo {
         version: alg_core::VERSION,
+        webview: tauri::webview_version().ok(),
         cache_dir: state.cache().root().display().to_string(),
         system_zone: job::system_zone().unwrap_or_else(|| "UTC".into()),
     }
@@ -132,6 +135,40 @@ fn set_db_info(app: &AppHandle, info: DbInfo) {
         slot.info = info.clone();
     }
     let _ = app.emit("aircraft-db", info);
+}
+
+/// What the About box can open. Fixed here, so that the web view cannot have
+/// the system open anything else.
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AboutLink {
+    Homepage,
+    AdsbLol,
+    Odbl,
+    OpenStreetMap,
+    Notices,
+}
+
+#[tauri::command]
+pub fn open_about_link(app: AppHandle, link: AboutLink) -> CmdResult<()> {
+    let url = match link {
+        AboutLink::Homepage => "https://github.com/dancingSombrero/alg",
+        AboutLink::AdsbLol => "https://adsb.lol",
+        AboutLink::Odbl => "https://opendatacommons.org/licenses/odbl/1-0/",
+        AboutLink::OpenStreetMap => "https://www.openstreetmap.org/copyright",
+        AboutLink::Notices => {
+            let dir = app.path().resource_dir().map_err(err)?;
+            let path = dir.join("THIRD-PARTY-NOTICES.txt");
+            if !path.is_file() {
+                return Err("the notices come with the installed app".into());
+            }
+            return app
+                .opener()
+                .open_path(path.display().to_string(), None::<&str>)
+                .map_err(err);
+        }
+    };
+    app.opener().open_url(url, None::<&str>).map_err(err)
 }
 
 /// Opens the folder with the app's log file.

@@ -36,6 +36,7 @@ pub fn run() {
             commands::aircraft_db_status,
             commands::retry_aircraft_db,
             commands::open_log_folder,
+            commands::open_about_link,
             commands::resolve_aircraft,
             commands::check_window,
             commands::import_windows,

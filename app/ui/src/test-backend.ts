@@ -4,6 +4,7 @@
 import { vi } from "vitest";
 import type { Backend } from "./backend";
 import type {
+  AboutLink,
   AircraftInfo,
   Cleared,
   ClearScope,
@@ -109,7 +110,8 @@ export function fakeBackend(o: FakeOptions = {}) {
   const b = {
     connected: true,
     appInfo: vi.fn(async () => ({
-      version: "0.1.0",
+      version: "0.2.0",
+      webview: "143.0.1",
       cache_dir: "C:\\cache\\alg",
       system_zone: "America/New_York",
     })),
@@ -122,6 +124,7 @@ export function fakeBackend(o: FakeOptions = {}) {
     })),
     retryAircraftDb: vi.fn(async () => {}),
     openLogFolder: vi.fn(async () => {}),
+    openAboutLink: vi.fn<(link: AboutLink) => Promise<void>>(async () => {}),
     onAircraftDb: vi.fn(async () => () => {}),
     resolveAircraft: vi.fn(async (input: string) =>
       input.trim().toUpperCase() === "N3731T"

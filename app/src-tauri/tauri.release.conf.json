@@ -1,0 +1,15 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "externalBin": ["bundled/alg"],
+    "resources": {
+      "bundled/THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt",
+      "../../LICENSE-MIT": "LICENSE-MIT.txt",
+      "../../LICENSE-APACHE": "LICENSE-APACHE.txt"
+    },
+    "windows": {
+      "signCommand": { "cmd": "node", "args": ["../scripts/sign.ts", "%1"] },
+      "nsis": { "installMode": "currentUser", "installerHooks": "installer-hooks.nsh" }
+    }
+  }
+}

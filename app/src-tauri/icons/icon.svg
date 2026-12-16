@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- ALG app icon: an aircraft's track over a log page. Original artwork for this project. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#257de0"/>
+      <stop offset="1" stop-color="#0e3d7e"/>
+    </linearGradient>
+  </defs>
+  <rect x="32" y="32" width="960" height="960" rx="210" fill="url(#sky)"/>
+  <path d="M276 172h344l152 152v492a52 52 0 0 1-52 52H276a52 52 0 0 1-52-52V224a52 52 0 0 1 52-52z" fill="#ffffff"/>
+  <path d="M620 172l152 152H672a52 52 0 0 1-52-52z" fill="#9dc8f7"/>
+  <g stroke="#b6d5f8" stroke-width="30" stroke-linecap="round">
+    <path d="M316 640h364M316 730h364"/>
+  </g>
+  <path d="M316 556C356 420 440 372 548 420" fill="none" stroke="#f47230" stroke-width="44" stroke-linecap="round" stroke-dasharray="1 78"/>
+  <!-- The aircraft, drawn nose up around 0,0 and turned along the track. -->
+  <g transform="translate(704 486) rotate(116) scale(1.5)">
+    <path d="M0-120c14 0 22 22 22 46v42l108 66v32L22 34v56l34 28v24L0 126l-56 16v-24l34-28V34l-108 32V34l108-66v-42c0-24 8-46 22-46z" fill="#f47230" stroke="#ffffff" stroke-width="16" stroke-linejoin="round"/>
+  </g>
+</svg>

@@ -21,7 +21,14 @@ pub mod window;
 #[cfg(test)]
 mod testserver;
 /// Version of the core library, recorded in archive manifests.
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+///
+/// Fixed in this crate's own tests, so that a new version leaves the golden
+/// files (which hold the version, and hashes of files that hold it) as they are.
+pub const VERSION: &str = if cfg!(test) {
+    "0.1.0"
+} else {
+    env!("CARGO_PKG_VERSION")
+};
 
 /// Errors produced by the core library.
 #[derive(Debug, thiserror::Error)]
