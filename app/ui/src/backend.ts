@@ -25,6 +25,8 @@ export interface Backend {
   appInfo(): Promise<AppInfo>;
   listZones(): Promise<string[]>;
   aircraftDbStatus(): Promise<DbInfo>;
+  retryAircraftDb(): Promise<void>;
+  openLogFolder(): Promise<void>;
   /** Calls `f` on each change; returns an unsubscribe function. */
   onAircraftDb(f: (d: DbInfo) => void): Promise<() => void>;
   resolveAircraft(input: string): Promise<AircraftInfo>;
@@ -51,6 +53,8 @@ export const tauriBackend: Backend = tauri.isTauri()
       appInfo: tauri.appInfo,
       listZones: tauri.listZones,
       aircraftDbStatus: tauri.aircraftDbStatus,
+      retryAircraftDb: tauri.retryAircraftDb,
+      openLogFolder: tauri.openLogFolder,
       onAircraftDb: tauri.onAircraftDb,
       resolveAircraft: tauri.resolveAircraft,
       checkWindow: tauri.checkWindow,
@@ -70,6 +74,8 @@ export const tauriBackend: Backend = tauri.isTauri()
       appInfo: notConnected,
       listZones: notConnected,
       aircraftDbStatus: notConnected,
+      retryAircraftDb: notConnected,
+      openLogFolder: notConnected,
       onAircraftDb: () => Promise.resolve(() => {}),
       resolveAircraft: notConnected,
       checkWindow: notConnected,

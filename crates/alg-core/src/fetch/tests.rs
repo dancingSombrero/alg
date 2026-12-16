@@ -61,6 +61,7 @@ fn ok(day: Date, fetches: Vec<TraceFetch>) -> DayFetch {
         day,
         result: Ok(fetches),
         unpublished: false,
+        detail: None,
     }
 }
 
@@ -99,6 +100,7 @@ fn a_failed_day_is_an_error_for_the_windows_covering_it() {
             day: D7,
             result: Err("2026-12-07: HTTP 503 from https://example.invalid".into()),
             unpublished: false,
+            detail: None,
         },
         ok(D8, vec![fetch(D8, Source::Prod, Some(B738))]),
     ];
@@ -232,6 +234,7 @@ fn an_unreleased_day_in_a_recent_window_is_no_data_not_a_failure() {
             "no release for {day}: none matches best; listed: none"
         )),
         unpublished: true,
+        detail: None,
     };
     let aircraft = n3731t("N3731T");
     // Ends 4 h before NOW: may not be published yet.

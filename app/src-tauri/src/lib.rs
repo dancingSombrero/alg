@@ -4,6 +4,7 @@
 //! See DESIGN.md, "Implementation, the app shell".
 
 mod commands;
+mod log;
 mod pdf;
 mod settings;
 mod state;
@@ -19,7 +20,8 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let config = app.path().app_config_dir()?;
-            app.manage(state::AppState::open(config.join("settings.json"))?);
+            let logs = app.path().app_log_dir()?;
+            app.manage(state::AppState::open(config.join("settings.json"), logs)?);
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 settings::prune_at_start(handle.clone()).await;
@@ -32,6 +34,8 @@ pub fn run() {
             commands::app_info,
             commands::list_zones,
             commands::aircraft_db_status,
+            commands::retry_aircraft_db,
+            commands::open_log_folder,
             commands::resolve_aircraft,
             commands::check_window,
             commands::import_windows,

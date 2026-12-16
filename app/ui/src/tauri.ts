@@ -23,6 +23,8 @@ export interface DbInfo {
   state: "loading" | "ready" | "stale" | "unavailable";
   text: string;
   records: number;
+  /** The technical reason when it is not ready. */
+  detail: string | null;
 }
 
 export interface AircraftInfo {
@@ -112,6 +114,9 @@ export interface Row {
 export const appInfo = () => invoke<AppInfo>("app_info");
 export const listZones = () => invoke<string[]>("list_zones");
 export const aircraftDbStatus = () => invoke<DbInfo>("aircraft_db_status");
+/** Tries the download again; the state comes over `onAircraftDb`. */
+export const retryAircraftDb = () => invoke<void>("retry_aircraft_db");
+export const openLogFolder = () => invoke<void>("open_log_folder");
 export const resolveAircraft = (input: string) =>
   invoke<AircraftInfo>("resolve_aircraft", { input });
 export const checkWindow = (input: WindowInput) => invoke<WindowCheck>("check_window", { input });

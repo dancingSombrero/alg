@@ -32,6 +32,37 @@ pub fn write_saved(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> 
     std::fs::write(path, bytes)
 }
 
+/// Why a save failed, in plain words. Controlled Folder Access refuses a
+/// write as "access denied", or as "not found" though the folder is there.
+fn save_error(path: &std::path::Path, e: &std::io::Error) -> String {
+    use std::io::ErrorKind as K;
+    let folder = path.parent().unwrap_or(path);
+    match e.kind() {
+        K::PermissionDenied | K::NotFound if folder.is_dir() => {
+            let hint = if cfg!(windows) {
+                " Windows' ransomware protection may be blocking ALG: allow it under Windows \
+                 Security → Virus & threat protection → Ransomware protection → Allow an app \
+                 through Controlled folder access. Or the file is open in another program."
+            } else {
+                ""
+            };
+            format!(
+                "{} could not be written. Save to another folder, or allow ALG to write there.{hint}",
+                path.display()
+            )
+        }
+        K::StorageFull | K::QuotaExceeded => {
+            format!("the drive is full, so {} was not saved", path.display())
+        }
+        _ => format!("{}: {e}", path.display()),
+    }
+}
+
+/// [`write_saved`], with a failure in plain words.
+pub fn save_file(path: &std::path::Path, bytes: &[u8]) -> CmdResult<()> {
+    write_saved(path, bytes).map_err(|e| save_error(path, &e))
+}
+
 pub fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
@@ -74,6 +105,8 @@ pub struct DbInfo {
     pub state: &'static str,
     pub text: String,
     pub records: usize,
+    /// The technical reason when it is not `ready`.
+    pub detail: Option<String>,
 }
 
 impl DbInfo {
@@ -82,8 +115,32 @@ impl DbInfo {
             state: "loading",
             text: "Loading the aircraft database…".into(),
             records: 0,
+            detail: None,
         }
     }
+}
+
+/// Tries again to download or refresh the aircraft DB.
+#[tauri::command]
+pub async fn retry_aircraft_db(app: AppHandle) {
+    set_db_info(&app, DbInfo::loading());
+    load_aircraft_db(app).await;
+}
+
+fn set_db_info(app: &AppHandle, info: DbInfo) {
+    if let Ok(mut slot) = app.state::<AppState>().db.write() {
+        slot.info = info.clone();
+    }
+    let _ = app.emit("aircraft-db", info);
+}
+
+/// Opens the folder with the app's log file.
+#[tauri::command]
+pub fn open_log_folder(app: AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
+    state.log.line("log folder opened");
+    app.opener()
+        .open_path(state.log.dir().display().to_string(), None::<&str>)
+        .map_err(err)
 }
 
 #[tauri::command]
@@ -114,12 +171,17 @@ pub async fn load_aircraft_db(app: AppHandle) {
     let (db, info) = match (status, loaded) {
         (Ok(s), Ok(db)) => {
             let records = db.len();
-            let (state, text) = match s {
+            let (state, text, detail) = match s {
                 DbStatus::Stale(why) => (
                     "stale",
-                    format!("Aircraft database: an older copy is used ({why})"),
+                    "Aircraft database: it could not be updated, so an older copy is used".into(),
+                    Some(why),
                 ),
-                _ => ("ready", format!("Aircraft database: {records} aircraft")),
+                _ => (
+                    "ready",
+                    format!("Aircraft database: {records} aircraft"),
+                    None,
+                ),
             };
             (
                 Some(Arc::new(db)),
@@ -127,6 +189,7 @@ pub async fn load_aircraft_db(app: AppHandle) {
                     state,
                     text,
                     records,
+                    detail,
                 },
             )
         }
@@ -134,18 +197,23 @@ pub async fn load_aircraft_db(app: AppHandle) {
             None,
             DbInfo {
                 state: "unavailable",
-                text: format!(
-                    "Aircraft database unavailable ({e}); only US N-numbers and hex addresses resolve"
-                ),
+                text:
+                    "Aircraft database: it could not be downloaded, so only US N-numbers and hex \
+                       addresses work"
+                        .into(),
                 records: 0,
+                detail: Some(e),
             },
         ),
     };
+    state.log.line(&match &info.detail {
+        Some(d) => format!("aircraft DB {}: {d}", info.state),
+        None => format!("aircraft DB {}", info.state),
+    });
     if let Ok(mut slot) = state.db.write() {
         slot.db = db;
-        slot.info = info.clone();
     }
-    let _ = app.emit("aircraft-db", info);
+    set_db_info(&app, info);
 }
 
 // ---------------------------------------------------------------------------
@@ -295,18 +363,31 @@ pub async fn generate(
             let _ = channel.send(e);
         };
         let retriever = &retriever;
+        let log = &state.log;
+        log.line(&format!("generating {} windows for {hex}", to_run.len()));
         let outcomes = job::run(
             &resolution,
             &to_run,
             |days, progress| async move {
-                fetch_days(retriever, hex, &days, SourceChoice::Best, &progress).await
+                let days = fetch_days(retriever, hex, &days, SourceChoice::Best, &progress).await;
+                for d in days.iter().filter_map(|d| d.detail.as_ref()) {
+                    log.line(&format!("retrieval failed: {d}"));
+                }
+                days
             },
             sink,
         )
         .await
-        .map_err(err)?;
+        .map_err(|e| {
+            log.line(&format!("generation failed: {e}"));
+            e.explain()
+        })?;
         let mut s = state.session.lock().await;
         for (id, o) in outcomes {
+            log.line(&format!(
+                "row {id} ({} to {}): {:?}: {}",
+                o.window.start, o.window.end, o.assessment.status, o.assessment.summary
+            ));
             s.store(id, o);
         }
         drop(s);
@@ -431,7 +512,7 @@ pub async fn save_archive(
     let Some(path) = ask_path(&app, &name, ("Zip archive", &["zip"])).await else {
         return Ok(None);
     };
-    write_saved(&path, &bytes).map_err(err)?;
+    save_file(&path, &bytes)?;
     Ok(Some(path.display().to_string()))
 }
 
@@ -536,7 +617,7 @@ pub async fn save_html(app: AppHandle, stem: String, contents: String) -> CmdRes
         )
     })
     .await?;
-    write_saved(&path, page.as_bytes()).map_err(err)?;
+    save_file(&path, page.as_bytes())?;
     Ok(Some(open_saved(&app, &path, warning)))
 }
 
@@ -643,6 +724,23 @@ mod tests {
             .collect();
         assert_eq!(names, ["report.pdf"]);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_refused_save_says_what_to_do() {
+        let dir = std::env::temp_dir();
+        let e = save_error(
+            &dir.join("r.pdf"),
+            &std::io::ErrorKind::PermissionDenied.into(),
+        );
+        assert!(
+            e.contains("r.pdf could not be written. Save to another folder"),
+            "{e}"
+        );
+        assert_eq!(cfg!(windows), e.contains("ransomware protection"));
+        let gone = dir.join("no-such-folder").join("r.pdf");
+        let e = save_error(&gone, &std::io::ErrorKind::NotFound.into());
+        assert!(!e.contains("ransomware"), "{e}");
     }
 
     #[test]

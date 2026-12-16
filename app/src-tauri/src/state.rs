@@ -9,6 +9,7 @@ use alg_core::cache::Cache;
 use alg_core::job::Session;
 
 use crate::commands::{CmdResult, DbInfo};
+use crate::log::Log;
 use crate::settings::Settings;
 
 pub struct AppState {
@@ -16,6 +17,7 @@ pub struct AppState {
     settings: RwLock<Settings>,
     settings_path: PathBuf,
     pub db: RwLock<DbSlot>,
+    pub log: Log,
     pub session: tokio::sync::Mutex<Session>,
     /// One generation (or cache change) at a time.
     pub running: AtomicBool,
@@ -35,13 +37,23 @@ pub struct DbSlot {
 impl AppState {
     /// Reads the settings and opens the cache they name, else
     /// `ALG_CACHE_DIR`, else the OS cache directory.
-    pub fn open(settings_path: PathBuf) -> alg_core::Result<Self> {
+    pub fn open(settings_path: PathBuf, log_dir: PathBuf) -> alg_core::Result<Self> {
         let settings = Settings::load(&settings_path);
+        let log = Log::new(log_dir);
         let (cache, note) = settings.open_cache()?;
+        log.line(&format!(
+            "ALG {} started, cache {}",
+            alg_core::VERSION,
+            cache.root().display()
+        ));
+        if let Some(n) = &note {
+            log.line(n);
+        }
         Ok(Self {
             cache: RwLock::new(CacheSlot { cache, note }),
             settings: RwLock::new(settings),
             settings_path,
+            log,
             db: RwLock::new(DbSlot {
                 db: None,
                 info: DbInfo::loading(),
