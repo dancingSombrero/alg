@@ -29,10 +29,29 @@ pub struct DayFetch {
     pub day: Date,
     /// One entry per selected release (one, or up to three in merge mode). An error
     /// (no release yet, network, throttling) fails every window covering the day;
-    /// its text names the day or the release.
+    /// its text names the day or the release and is in plain words.
     pub result: std::result::Result<Vec<TraceFetch>, String>,
     /// The day failed only because no release is listed for it yet.
     pub unpublished: bool,
+    /// The technical text of the error, for a log.
+    pub detail: Option<String>,
+}
+
+/// Why a day could not be retrieved.
+struct DayError {
+    text: String,
+    detail: String,
+    unpublished: bool,
+}
+
+impl DayError {
+    fn new(what: &str, e: &Error) -> Self {
+        Self {
+            text: format!("{what}: {}", e.explain()),
+            detail: format!("{what}: {e}"),
+            unpublished: false,
+        }
+    }
 }
 
 /// Retrieves `hex`'s trace for each of `days`, one day after another (the
@@ -48,14 +67,22 @@ pub async fn fetch_days(
     let mut out = Vec::with_capacity(days.len());
     for &day in days {
         let result = fetch_day(retriever, hex, day, choice, progress).await;
-        if let Err((e, _)) = &result {
-            progress.warning(Some(day), e.clone());
-        }
-        let unpublished = matches!(result, Err((_, true)));
-        out.push(DayFetch {
-            day,
-            result: result.map_err(|(e, _)| e),
-            unpublished,
+        out.push(match result {
+            Ok(fetched) => DayFetch {
+                day,
+                result: Ok(fetched),
+                unpublished: false,
+                detail: None,
+            },
+            Err(e) => {
+                progress.warning(Some(day), e.detail.clone());
+                DayFetch {
+                    day,
+                    result: Err(e.text),
+                    unpublished: e.unpublished,
+                    detail: Some(e.detail),
+                }
+            }
         });
     }
     out
@@ -67,22 +94,25 @@ async fn fetch_day(
     day: Date,
     choice: SourceChoice,
     progress: &Reporter,
-) -> std::result::Result<Vec<TraceFetch>, (String, bool)> {
-    // The flag: no release is listed for the day (yet).
+) -> std::result::Result<Vec<TraceFetch>, DayError> {
     let releases = retriever
         .releases_for(day, choice, progress)
         .await
         .map_err(|e| match e {
             // Already names the day.
-            Error::NoRelease { .. } => (e.to_string(), true),
-            e => (format!("{day}: {e}"), false),
+            Error::NoRelease { .. } => DayError {
+                text: e.to_string(),
+                detail: e.to_string(),
+                unpublished: true,
+            },
+            e => DayError::new(&day.to_string(), &e),
         })?;
     let mut fetched = Vec::with_capacity(releases.len());
     for rel in &releases {
         let f = retriever
             .fetch_trace(rel, hex, progress)
             .await
-            .map_err(|e| (format!("{}: {e}", rel.tag), false))?;
+            .map_err(|e| DayError::new(&rel.tag, &e))?;
         fetched.push(f);
     }
     Ok(fetched)
@@ -113,6 +143,7 @@ pub fn local_days(traces: &[(Release, std::path::PathBuf)]) -> Result<Vec<DayFet
                 day: release.day,
                 result: Ok(vec![f]),
                 unpublished: false,
+                detail: None,
             }),
         }
     }

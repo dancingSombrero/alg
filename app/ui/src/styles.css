@@ -338,3 +338,11 @@ button {
 .danger {
   color: #b3261e;
 }
+.link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: #0969da;
+  text-decoration: underline;
+  cursor: pointer;
+}

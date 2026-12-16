@@ -6,6 +6,7 @@
 pub mod aircraft;
 pub mod analysis;
 pub mod cache;
+pub mod explain;
 pub mod export;
 pub mod fetch;
 pub mod http;

@@ -151,6 +151,25 @@ describe("App", () => {
     );
   });
 
+  it("offers to retry the aircraft database and opens the log folder", async () => {
+    const b = fakeBackend();
+    b.aircraftDbStatus.mockResolvedValue({
+      state: "unavailable",
+      text: "Aircraft database: it could not be downloaded",
+      records: 0,
+      detail: "GET https://example.invalid: timed out",
+    });
+    render(<App backend={b} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    expect(b.retryAircraftDb).toHaveBeenCalled();
+    expect(screen.getByText(/could not be downloaded/)).toHaveAttribute(
+      "title",
+      "GET https://example.invalid: timed out",
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Open log folder" }));
+    expect(b.openLogFolder).toHaveBeenCalled();
+  });
+
   it("shows a failed generation", async () => {
     const b = fakeBackend({ generate: async () => Promise.reject(new Error("offline")) });
     render(<App backend={b} />);

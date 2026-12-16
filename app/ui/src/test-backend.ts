@@ -7,6 +7,7 @@ import type {
   AircraftInfo,
   Cleared,
   ClearScope,
+  DbInfo,
   ImportOut,
   JobEvent,
   Retention,
@@ -113,11 +114,14 @@ export function fakeBackend(o: FakeOptions = {}) {
       system_zone: "America/New_York",
     })),
     listZones: vi.fn(async () => ["America/Chicago", "America/New_York", "Europe/London", "UTC"]),
-    aircraftDbStatus: vi.fn(async () => ({
-      state: "ready" as const,
+    aircraftDbStatus: vi.fn(async (): Promise<DbInfo> => ({
+      state: "ready",
       text: "Aircraft database: 600000 aircraft",
       records: 600000,
+      detail: null,
     })),
+    retryAircraftDb: vi.fn(async () => {}),
+    openLogFolder: vi.fn(async () => {}),
     onAircraftDb: vi.fn(async () => () => {}),
     resolveAircraft: vi.fn(async (input: string) =>
       input.trim().toUpperCase() === "N3731T"

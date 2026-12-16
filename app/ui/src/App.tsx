@@ -228,10 +228,40 @@ export default function App({ backend = tauriBackend }: { backend?: Backend }) {
 
       <footer className="panel footer">
         <p>Data sources: Contains data from adsb.lol, made available under ODbL 1.0.</p>
-        <p className="muted">{db?.text}</p>
+        <p className="muted" title={db?.detail ?? undefined}>
+          {db?.text}
+          {(db?.state === "unavailable" || db?.state === "stale") && (
+            <>
+              {" "}
+              <button
+                type="button"
+                className="link"
+                onClick={() => void backend.retryAircraftDb().catch(() => undefined)}
+              >
+                Retry
+              </button>
+            </>
+          )}
+        </p>
         <p className="muted">
           alg-core {info?.version ?? "(not connected)"}
-          {info && <> · cache: {info.cache_dir}</>}
+          {info && (
+            <>
+              {" "}
+              · cache: {info.cache_dir} ·{" "}
+              <button
+                type="button"
+                className="link"
+                onClick={() =>
+                  void backend
+                    .openLogFolder()
+                    .catch((e) => setNotice({ ok: false, text: `Could not open it: ${String(e)}` }))
+                }
+              >
+                Open log folder
+              </button>
+            </>
+          )}
         </p>
       </footer>
     </div>
