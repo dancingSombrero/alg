@@ -171,3 +171,11 @@ Branches, in dependency order:
 5. `p5/release`: `scripts/release.ps1`, `release.yml` (draft release), `docs/RELEASING.md`.
 
 Exit check: from a clean checkout of `main`, `scripts/release.ps1` produces the Windows installers, the CLI zip, the notices and `SHA256SUMS`. On this machine: install with the NSIS installer (no admin prompt), start ALG from the Start menu, generate N3731T for 2026-12-08 11:00–15:00 America/New_York and save its PDF; the Settings panel shows the usage and the free space, clearing a date range removes exactly those days, and a size cap prunes the least recently used days; turn off the network and see the offline message; the About box shows the versions and notices; the CLI from the installer runs `alg cache info`; uninstall leaves the cache. The user reviews the installer, the app and the files and approves; the result is recorded here. If the user decides to publish, pushing a `v0.2.0` tag produces a draft GitHub Release with the same artifacts.
+
+Exit check run (2026-12-15): from a fresh clone of `main` (cd81ff3), `scripts/release.ps1` produced the NSIS and MSI installers, the CLI zip, the third-party notices and `SHA256SUMS`, and all files matched their sums. On a copy of a real cache, the CLI cleared exactly the days in a date range, and a size cap pruned down to the limit. The user then ran the installed-app check on this machine and it passed. The user approved the icon and P5 on 2026-12-15. Nothing is published: `release.yml` has not run yet.
+
+Differences from the plan:
+- The product is called "ADS-B Log Generator" in the installers and the Start menu, because a per-user install of "ALG" would share the cache's folder (`%LOCALAPPDATA%\alg`).
+- The third-party notices come from `app/scripts/notices.ts`, not `cargo-about`, so no tool needs installing.
+- `release.yml` runs the same `npm run release` as the local script and makes the draft with `gh`, not `tauri-apps/tauri-action`.
+- The message for GitHub's download limit has no reset time, because release downloads do not give one.
