@@ -225,23 +225,24 @@ impl Retriever {
                 true,
             )
             .await;
-        let fallback = |err: String| -> Result<Vec<Release>> {
+        // The error itself is passed on, so that `Error::explain` knows its kind.
+        let fallback = |err: Error| -> Result<Vec<Release>> {
             match (&meta, &cached) {
                 (Some(m), Some(text)) => {
                     progress.warning(Some(day), format!("{err}; using the cached release list"));
                     Ok(if m.missing { Vec::new() } else { parsed(text) })
                 }
-                _ => Err(Error::Retrieval(err)),
+                _ => Err(err),
             }
         };
         let f = match result {
             Ok(f) => f,
-            Err(e) => return fallback(format!("GET {url}: {e}")),
+            Err(e) => return fallback(e),
         };
         let (text, missing, etag) = match f.status {
             StatusCode::NOT_MODIFIED => match (&cached, &meta) {
                 (Some(t), Some(m)) => (t.clone(), m.missing, m.etag.clone()),
-                _ => return fallback(format!("GET {url}: unexpected 304")),
+                _ => return fallback(Error::Http { url, status: 304 }),
             },
             StatusCode::NOT_FOUND => (String::new(), true, None),
             s if s.is_success() => (
@@ -252,7 +253,10 @@ impl Retriever {
                     .and_then(|v| v.to_str().ok())
                     .map(str::to_owned),
             ),
-            s => return fallback(format!("GET {url}: HTTP {s}")),
+            s => {
+                let status = s.as_u16();
+                return fallback(Error::Http { url, status });
+            }
         };
         write_atomic(&md_path, text.as_bytes())?;
         let m = ListMeta {
