@@ -6,6 +6,10 @@ ADS-B Log Generator: pull data from the [adsb.lol](https://adsb.lol) archives an
 
 Early development. See [docs/ROADMAP.md](docs/ROADMAP.md) for the phases and [docs/DESIGN.md](docs/DESIGN.md) for the design.
 
+## Installing
+
+There is no public release yet. [docs/RELEASING.md](docs/RELEASING.md) says how the installers are built and what to expect from unsigned ones.
+
 ## Layout
 
 ```

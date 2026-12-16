@@ -13,6 +13,7 @@
     "tauri": "tauri",
     "notices": "node scripts/notices.ts",
     "bundle": "node scripts/bundle.ts",
+    "release": "node scripts/release.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint .",
