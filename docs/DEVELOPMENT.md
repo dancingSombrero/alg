@@ -20,6 +20,9 @@ Run Rust commands from the repository root and npm commands from `app/`.
 |---|---|
 | All checks (what CI runs) | `scripts/check.ps1` or `scripts/check.sh` |
 | Build CLI + app bundle | `scripts/build.ps1` or `scripts/build.sh` |
+| Installers with the CLI and the notices | `cd app && npm run bundle` |
+| Release files for this platform (clean tree) | `scripts/release.ps1` or `scripts/release.sh`, see [RELEASING.md](RELEASING.md) |
+| Third-party notices only | `cd app && npm run notices` |
 | Clean build outputs | `scripts/clean.ps1 [-All]` or `scripts/clean.sh [--all]` |
 | Run the desktop app (dev, hot reload) | `cd app && npm run tauri dev` |
 | Run the CLI | `cargo run -p alg-cli -- <args>`, e.g. `cargo run -p alg-cli -- inspect trace.json` |
