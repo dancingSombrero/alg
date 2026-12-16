@@ -5,6 +5,7 @@
 
 mod commands;
 mod pdf;
+mod settings;
 mod state;
 
 use tauri::Manager;
@@ -17,10 +18,11 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-            let state = state::AppState::open()?;
-            app.manage(state);
+            let config = app.path().app_config_dir()?;
+            app.manage(state::AppState::open(config.join("settings.json"))?);
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
+                settings::prune_at_start(handle.clone()).await;
                 commands::load_aircraft_db(handle).await;
             });
             Ok(())
@@ -39,6 +41,11 @@ pub fn run() {
             commands::report_model,
             commands::save_html,
             commands::save_pdf,
+            settings::settings_view,
+            settings::set_retention,
+            settings::choose_cache_dir,
+            settings::reset_cache_dir,
+            settings::clear_cache,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the ALG application");

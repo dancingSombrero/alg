@@ -1,20 +1,30 @@
 //! What the app keeps while it runs.
 
+use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, PoisonError, RwLock};
 
 use alg_core::aircraft::AircraftDb;
-use alg_core::cache::{Cache, resolve_root};
+use alg_core::cache::Cache;
 use alg_core::job::Session;
 
-use crate::commands::DbInfo;
+use crate::commands::{CmdResult, DbInfo};
+use crate::settings::Settings;
 
 pub struct AppState {
-    pub cache: Cache,
+    cache: RwLock<CacheSlot>,
+    settings: RwLock<Settings>,
+    settings_path: PathBuf,
     pub db: RwLock<DbSlot>,
     pub session: tokio::sync::Mutex<Session>,
-    /// One generation at a time.
+    /// One generation (or cache change) at a time.
     pub running: AtomicBool,
+}
+
+struct CacheSlot {
+    cache: Cache,
+    /// Why this is not the folder the settings name, if it is not.
+    note: Option<String>,
 }
 
 pub struct DbSlot {
@@ -23,12 +33,15 @@ pub struct DbSlot {
 }
 
 impl AppState {
-    /// Opens the cache: `ALG_CACHE_DIR`, else the OS cache directory (a
-    /// settings panel comes in P5).
-    pub fn open() -> alg_core::Result<Self> {
-        let cache = Cache::open(resolve_root(None)?)?;
+    /// Reads the settings and opens the cache they name, else
+    /// `ALG_CACHE_DIR`, else the OS cache directory.
+    pub fn open(settings_path: PathBuf) -> alg_core::Result<Self> {
+        let settings = Settings::load(&settings_path);
+        let (cache, note) = settings.open_cache()?;
         Ok(Self {
-            cache,
+            cache: RwLock::new(CacheSlot { cache, note }),
+            settings: RwLock::new(settings),
+            settings_path,
             db: RwLock::new(DbSlot {
                 db: None,
                 info: DbInfo::loading(),
@@ -36,6 +49,36 @@ impl AppState {
             session: tokio::sync::Mutex::new(Session::default()),
             running: AtomicBool::new(false),
         })
+    }
+
+    pub fn cache(&self) -> Cache {
+        let slot = self.cache.read().unwrap_or_else(PoisonError::into_inner);
+        slot.cache.clone()
+    }
+
+    pub fn cache_note(&self) -> Option<String> {
+        let slot = self.cache.read().unwrap_or_else(PoisonError::into_inner);
+        slot.note.clone()
+    }
+
+    pub fn set_cache(&self, cache: Cache) {
+        let mut slot = self.cache.write().unwrap_or_else(PoisonError::into_inner);
+        *slot = CacheSlot { cache, note: None };
+    }
+
+    pub fn settings(&self) -> Settings {
+        let s = self.settings.read().unwrap_or_else(PoisonError::into_inner);
+        s.clone()
+    }
+
+    /// Saves the settings, then uses them.
+    pub fn store_settings(&self, new: Settings) -> CmdResult<()> {
+        new.save(&self.settings_path)?;
+        *self
+            .settings
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = new;
+        Ok(())
     }
 
     pub fn db(&self) -> Option<Arc<AircraftDb>> {

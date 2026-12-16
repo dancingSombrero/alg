@@ -7,10 +7,14 @@ import type {
   ReportFormat,
   AircraftInfo,
   AppInfo,
+  Cleared,
+  ClearScope,
   DbInfo,
   ImportOut,
   JobEvent,
+  Retention,
   Row,
+  SettingsView,
   WindowCheck,
   WindowInput,
   WindowResult,
@@ -31,6 +35,12 @@ export interface Backend {
   forgetRow(id: number): Promise<void>;
   saveArchive(ids: number[], combined: boolean): Promise<string | null>;
   saveReport(ids: number[], combined: boolean, format: ReportFormat): Promise<string | null>;
+  settingsView(): Promise<SettingsView>;
+  setRetention(r: Retention): Promise<SettingsView>;
+  /** Asks for a folder; null if cancelled. */
+  chooseCacheDir(): Promise<SettingsView | null>;
+  resetCacheDir(): Promise<SettingsView>;
+  clearCache(scope: ClearScope): Promise<Cleared>;
 }
 
 const notConnected = () => Promise.reject(new Error("the core is not connected"));
@@ -49,6 +59,11 @@ export const tauriBackend: Backend = tauri.isTauri()
       forgetRow: tauri.forgetRow,
       saveArchive: tauri.saveArchive,
       saveReport: tauri.saveReport,
+      settingsView: tauri.settingsView,
+      setRetention: tauri.setRetention,
+      chooseCacheDir: tauri.chooseCacheDir,
+      resetCacheDir: tauri.resetCacheDir,
+      clearCache: tauri.clearCache,
     }
   : {
       connected: false,
@@ -63,4 +78,9 @@ export const tauriBackend: Backend = tauri.isTauri()
       forgetRow: () => Promise.resolve(),
       saveArchive: notConnected,
       saveReport: notConnected,
+      settingsView: notConnected,
+      setRetention: notConnected,
+      chooseCacheDir: notConnected,
+      resetCacheDir: notConnected,
+      clearCache: notConnected,
     };

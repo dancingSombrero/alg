@@ -8,6 +8,7 @@ import AircraftField from "./form/AircraftField";
 import WindowRow from "./form/WindowRow";
 import ProgressBar from "./form/ProgressBar";
 import Actions, { type Save } from "./form/Actions";
+import Settings from "./form/Settings";
 import { archivedIds, canGenerate, done, initialState, reduce, rowsToSend } from "./form/state";
 
 export default function App({ backend = tauriBackend }: { backend?: Backend }) {
@@ -17,6 +18,8 @@ export default function App({ backend = tauriBackend }: { backend?: Backend }) {
   const [dbVersion, setDbVersion] = useState(0);
   const [state, dispatch] = useReducer(reduce, "UTC", initialState);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -113,11 +116,32 @@ export default function App({ backend = tauriBackend }: { backend?: Backend }) {
 
   return (
     <div className="app">
-      <header className="panel">
-        <h1>ALG</h1>
-        <p className="subtitle">ADS-B Log Generator</p>
-        <p className="tagline">Generate presentable flight track logs</p>
+      <header className="panel app-header">
+        <div>
+          <h1>ALG</h1>
+          <p className="subtitle">ADS-B Log Generator</p>
+          <p className="tagline">Generate presentable flight track logs</p>
+        </div>
+        <button
+          type="button"
+          className="icon-button gear"
+          aria-label="Settings"
+          title="Settings"
+          aria-expanded={settingsOpen}
+          onClick={() => setSettingsOpen((o) => !o)}
+        >
+          ⚙
+        </button>
       </header>
+
+      {settingsOpen && (
+        <Settings
+          backend={backend}
+          running={state.running}
+          onCacheDir={(cache_dir) => setInfo((i) => i && { ...i, cache_dir })}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
 
       <section className="panel aircraft">
         <AircraftField

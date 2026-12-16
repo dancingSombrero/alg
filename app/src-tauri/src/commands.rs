@@ -20,7 +20,7 @@ use tauri_plugin_opener::OpenerExt;
 
 use crate::state::AppState;
 
-type CmdResult<T> = Result<T, String>;
+pub type CmdResult<T> = Result<T, String>;
 
 /// Writes a file the user chose in a Save dialog, directly: no hidden
 /// temporary file and rename beside it (as the cache's `write_atomic` does).
@@ -32,7 +32,7 @@ pub fn write_saved(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> 
     std::fs::write(path, bytes)
 }
 
-fn err(e: impl std::fmt::Display) -> String {
+pub fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
@@ -54,7 +54,7 @@ pub struct AppInfo {
 pub fn app_info(state: State<'_, AppState>) -> AppInfo {
     AppInfo {
         version: alg_core::VERSION,
-        cache_dir: state.cache.root().display().to_string(),
+        cache_dir: state.cache().root().display().to_string(),
         system_zone: job::system_zone().unwrap_or_else(|| "UTC".into()),
     }
 }
@@ -98,7 +98,7 @@ pub fn aircraft_db_status(state: State<'_, AppState>) -> DbInfo {
 /// Downloads or revalidates the aircraft DB, loads it, and tells the UI.
 pub async fn load_aircraft_db(app: AppHandle) {
     let state = app.state::<AppState>();
-    let cache = state.cache.clone();
+    let cache = state.cache();
     let status = match alg_core::http::client() {
         Ok(client) => ensure_aircraft_db(&cache, &client, &DbOptions::default())
             .await
@@ -236,8 +236,18 @@ pub struct Row {
     pub window: WindowInput,
 }
 
-/// Clears the running flag when a generation ends, however it ends.
-struct Running<'a>(&'a std::sync::atomic::AtomicBool);
+/// Holds the running flag; clears it when the work ends, however it ends.
+pub struct Running<'a>(&'a std::sync::atomic::AtomicBool);
+
+impl<'a> Running<'a> {
+    /// Takes the flag, or says that something else has it.
+    pub fn start(flag: &'a std::sync::atomic::AtomicBool) -> CmdResult<Self> {
+        if flag.swap(true, Ordering::SeqCst) {
+            return Err("a generation or a cache change is running; try again when it ends".into());
+        }
+        Ok(Self(flag))
+    }
+}
 
 impl Drop for Running<'_> {
     fn drop(&mut self) {
@@ -255,10 +265,7 @@ pub async fn generate(
     rows: Vec<Row>,
     on_event: Channel<JobEvent>,
 ) -> CmdResult<Vec<WindowResult>> {
-    if state.running.swap(true, Ordering::SeqCst) {
-        return Err("a generation is already running".into());
-    }
-    let _running = Running(&state.running);
+    let _running = Running::start(&state.running)?;
     let resolution = resolve(&state, &aircraft).map_err(err)?;
     let now = Timestamp::now();
     let mut windows: Vec<(u64, Window)> = Vec::new();
@@ -281,8 +288,7 @@ pub async fn generate(
     };
 
     if !to_run.is_empty() {
-        let retriever =
-            Retriever::new(state.cache.clone(), RetrievalConfig::default()).map_err(err)?;
+        let retriever = Retriever::new(state.cache(), RetrievalConfig::default()).map_err(err)?;
         let hex = resolution.hex;
         let channel = on_event.clone();
         let sink = move |e: JobEvent| {
@@ -303,6 +309,9 @@ pub async fn generate(
         for (id, o) in outcomes {
             s.store(id, o);
         }
+        drop(s);
+        // The outcomes hold their traces, so even their own days may go.
+        crate::settings::prune(&state).await;
     }
 
     let s = state.session.lock().await;

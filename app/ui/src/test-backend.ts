@@ -5,9 +5,13 @@ import { vi } from "vitest";
 import type { Backend } from "./backend";
 import type {
   AircraftInfo,
+  Cleared,
+  ClearScope,
   ImportOut,
   JobEvent,
+  Retention,
   Row,
+  SettingsView,
   WindowCheck,
   WindowInput,
   WindowResult,
@@ -73,6 +77,27 @@ export function result(id: number, over: Partial<WindowResult> = {}): WindowResu
   };
 }
 
+export function settingsView(over: Partial<SettingsView> = {}): SettingsView {
+  const day = (d: string) => ({ day: d, bytes: 300_000, last_used: "2026-12-12T00:00:00Z" });
+  return {
+    custom_cache_dir: false,
+    retention: { max_bytes: null, max_age_days: null },
+    usage: {
+      root: "C:\\cache\\alg",
+      total: 10_002_000,
+      aircraft_db: 8_900_000,
+      releases: 100_000,
+      index: 100_000,
+      traces: 900_000,
+      fixtures: 2_000,
+      days: [day("2023-05-01"), day("2024-07-01"), day("2026-12-08")],
+      free: 366_500_000_000,
+    },
+    note: null,
+    ...over,
+  };
+}
+
 export interface FakeOptions {
   check?: (w: WindowInput) => WindowCheck;
   generate?: (rows: Row[], onEvent: (e: JobEvent) => void) => Promise<WindowResult[]>;
@@ -108,6 +133,25 @@ export function fakeBackend(o: FakeOptions = {}) {
     forgetRow: vi.fn(async () => {}),
     saveArchive: vi.fn(async () => "C:\\out\\file.zip"),
     saveReport: vi.fn(async () => "C:\\out\\file.pdf"),
+    settingsView: vi.fn(async () => settingsView()),
+    setRetention: vi.fn(async (retention: Retention) => settingsView({ retention })),
+    chooseCacheDir: vi.fn(async (): Promise<SettingsView | null> =>
+      settingsView({
+        custom_cache_dir: true,
+        usage: { ...settingsView().usage, root: "D:\\data\\alg" },
+      }),
+    ),
+    resetCacheDir: vi.fn(async () => settingsView()),
+    clearCache: vi.fn(async (scope: ClearScope): Promise<Cleared> => {
+      const { days } = settingsView().usage;
+      const hit = days.filter(
+        (d) => scope.kind === "all" || (scope.from <= d.day && d.day <= scope.to),
+      );
+      return {
+        removed: { days: hit.length, bytes: hit.length * 300_000, failed: [] },
+        view: settingsView(),
+      };
+    }),
   } satisfies Backend;
   return b;
 }
