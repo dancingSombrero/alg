@@ -117,6 +117,46 @@ export const resolveAircraft = (input: string) =>
 export const checkWindow = (input: WindowInput) => invoke<WindowCheck>("check_window", { input });
 export const forgetRow = (id: number) => invoke<void>("forget_row", { id });
 
+/** alg_core::cache::Usage, in bytes. */
+export interface CacheUsage {
+  root: string;
+  total: number;
+  aircraft_db: number;
+  releases: number;
+  index: number;
+  traces: number;
+  fixtures: number;
+  days: { day: string; bytes: number; last_used: string }[];
+  free: number | null;
+}
+
+export interface Retention {
+  max_bytes: number | null;
+  max_age_days: number | null;
+}
+
+export type ClearScope = { kind: "all" } | { kind: "days"; from: string; to: string };
+
+export interface SettingsView {
+  custom_cache_dir: boolean;
+  retention: Retention;
+  usage: CacheUsage;
+  note: string | null;
+}
+
+export interface Cleared {
+  removed: { days: number; bytes: number; failed: string[] };
+  view: SettingsView;
+}
+
+export const settingsView = () => invoke<SettingsView>("settings_view");
+export const setRetention = (retention: Retention) =>
+  invoke<SettingsView>("set_retention", { retention });
+/** Asks for a folder; null if cancelled. */
+export const chooseCacheDir = () => invoke<SettingsView | null>("choose_cache_dir");
+export const resetCacheDir = () => invoke<SettingsView>("reset_cache_dir");
+export const clearCache = (scope: ClearScope) => invoke<Cleared>("clear_cache", { scope });
+
 /** Runs a generation; `onEvent` gets progress and results as they happen. */
 export function generate(
   aircraft: string,

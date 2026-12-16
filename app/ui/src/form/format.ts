@@ -9,6 +9,13 @@ export function hoursText(h: number): string {
   return m % 60 === 0 ? `${m / 60} h` : `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
+/** Decimal units: `957 kB`, `10.4 MB`, `366.5 GB`. */
+export function bytesText(n: number): string {
+  if (n >= 1e9) return `${(n / 1e9).toFixed(1)} GB`;
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1)} MB`;
+  return `${Math.round(n / 1e3)} kB`;
+}
+
 const MAX_SHOWN = 40;
 
 const norm = (s: string) => s.toLowerCase().replace(/[_/]/g, " ");
