@@ -15,6 +15,8 @@ export async function coreVersion(): Promise<string | null> {
 
 export interface AppInfo {
   version: string;
+  /** The system web view's version. */
+  webview: string | null;
   cache_dir: string;
   system_zone: string;
 }
@@ -116,6 +118,8 @@ export const listZones = () => invoke<string[]>("list_zones");
 export const aircraftDbStatus = () => invoke<DbInfo>("aircraft_db_status");
 /** Tries the download again; the state comes over `onAircraftDb`. */
 export const retryAircraftDb = () => invoke<void>("retry_aircraft_db");
+export type AboutLink = "homepage" | "adsb_lol" | "odbl" | "open_street_map" | "notices";
+export const openAboutLink = (link: AboutLink) => invoke<void>("open_about_link", { link });
 export const openLogFolder = () => invoke<void>("open_log_folder");
 export const resolveAircraft = (input: string) =>
   invoke<AircraftInfo>("resolve_aircraft", { input });

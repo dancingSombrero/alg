@@ -10,6 +10,9 @@ app/ui/dist-report/
 # Tauri generated
 app/src-tauri/gen/schemas/
 
+# Made by `npm run bundle` (the CLI and the notices for the installer)
+app/src-tauri/bundled/
+
 # Editors / OS
 .vscode/*
 !.vscode/extensions.json

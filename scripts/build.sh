@@ -6,4 +6,4 @@ cd "$(dirname "$0")/.."
 cargo build --release -p alg-cli
 cd app
 npm ci --no-audit --no-fund
-npm run tauri build
+npm run bundle

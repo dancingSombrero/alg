@@ -6,6 +6,7 @@ import * as tauri from "./tauri";
 import type {
   ReportFormat,
   AircraftInfo,
+  AboutLink,
   AppInfo,
   Cleared,
   ClearScope,
@@ -27,6 +28,7 @@ export interface Backend {
   aircraftDbStatus(): Promise<DbInfo>;
   retryAircraftDb(): Promise<void>;
   openLogFolder(): Promise<void>;
+  openAboutLink(link: AboutLink): Promise<void>;
   /** Calls `f` on each change; returns an unsubscribe function. */
   onAircraftDb(f: (d: DbInfo) => void): Promise<() => void>;
   resolveAircraft(input: string): Promise<AircraftInfo>;
@@ -55,6 +57,7 @@ export const tauriBackend: Backend = tauri.isTauri()
       aircraftDbStatus: tauri.aircraftDbStatus,
       retryAircraftDb: tauri.retryAircraftDb,
       openLogFolder: tauri.openLogFolder,
+      openAboutLink: tauri.openAboutLink,
       onAircraftDb: tauri.onAircraftDb,
       resolveAircraft: tauri.resolveAircraft,
       checkWindow: tauri.checkWindow,
@@ -76,6 +79,7 @@ export const tauriBackend: Backend = tauri.isTauri()
       aircraftDbStatus: notConnected,
       retryAircraftDb: notConnected,
       openLogFolder: notConnected,
+      openAboutLink: notConnected,
       onAircraftDb: () => Promise.resolve(() => {}),
       resolveAircraft: notConnected,
       checkWindow: notConnected,

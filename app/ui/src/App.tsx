@@ -9,6 +9,7 @@ import WindowRow from "./form/WindowRow";
 import ProgressBar from "./form/ProgressBar";
 import Actions, { type Save } from "./form/Actions";
 import Settings from "./form/Settings";
+import About from "./form/About";
 import { archivedIds, canGenerate, done, initialState, reduce, rowsToSend } from "./form/state";
 
 export default function App({ backend = tauriBackend }: { backend?: Backend }) {
@@ -20,6 +21,7 @@ export default function App({ backend = tauriBackend }: { backend?: Backend }) {
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -226,6 +228,8 @@ export default function App({ backend = tauriBackend }: { backend?: Backend }) {
         )}
       </section>
 
+      {aboutOpen && <About backend={backend} info={info} onClose={() => setAboutOpen(false)} />}
+
       <footer className="panel footer">
         <p>Data sources: Contains data from adsb.lol, made available under ODbL 1.0.</p>
         <p className="muted" title={db?.detail ?? undefined}>
@@ -244,7 +248,15 @@ export default function App({ backend = tauriBackend }: { backend?: Backend }) {
           )}
         </p>
         <p className="muted">
-          alg-core {info?.version ?? "(not connected)"}
+          ALG {info?.version ?? "(not connected)"} ·{" "}
+          <button
+            type="button"
+            className="link"
+            aria-expanded={aboutOpen}
+            onClick={() => setAboutOpen((o) => !o)}
+          >
+            About
+          </button>
           {info && (
             <>
               {" "}

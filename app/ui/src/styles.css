@@ -281,7 +281,8 @@ button {
   margin: 14px 0 4px;
   font-size: 0.95rem;
 }
-.settings p {
+.settings p,
+.about p {
   margin: 0.4em 0;
   font-size: 0.9rem;
 }

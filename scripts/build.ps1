@@ -8,5 +8,5 @@ Invoke-Step { cargo build --release -p alg-cli }
 Push-Location app
 try {
     Invoke-Step { npm ci --no-audit --no-fund }
-    Invoke-Step { npm run tauri build }
+    Invoke-Step { npm run bundle }
 } finally { Pop-Location }
