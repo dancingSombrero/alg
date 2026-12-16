@@ -389,4 +389,12 @@ Rules:
 - Writes are atomic (write to a temporary file in the same directory, then rename), so an interrupted run never leaves a half-written entry.
 - A layout version the code does not know is refused, not overwritten.
 
-Full day archives are never kept. A settings panel shows cache usage and available space, configures size- or age-based retention, and offers clearing all of it or a historical date range (e.g. delete everything for 2023–2024). Retention never touches `fixtures/`.
+Full day archives are never kept.
+
+#### Cache management
+Implementation (`alg_core::cache`, P5 `p5/cache-ops`), shared by the CLI and the app:
+- **Usage** (`Cache::usage`): bytes by area (aircraft DB, release lists, indexes, traces, fixtures) and by UTC day, and the free space on the volume (`fs4`).
+- **Clearing** (`Cache::clear`): everything, or a range of UTC days (both ends included), e.g. all of 2023–2024. It must not run during a retrieval.
+- **Only alg's own files are removed:** the DB's two files, `releases/globe_history_*`, and day-named directories under `index/` and `traces/`. Other files in the folder are left alone, so a cache pointed at a folder in use does no harm. `fixtures/`, `cache.json` and `CACHEDIR.TAG` always stay.
+- **Retention** (`Cache::prune`): optional, off by default. An age limit drops days not *used* for N days; a size cap drops the least recently used days until the cache (without `fixtures/`) fits. Use is recorded in `index/<day>/.used` (Unix seconds) on every retrieval of the day, cached or not, so an old day that is still looked at stays. The DB and release lists count towards the size but are never pruned. A day cached before the marker existed counts as used when its folders last changed.
+- **CLI:** `alg cache path`, `info [--json]`, `clear [--from D --to D] [--yes]` (asks first; without a terminal it needs `--yes`), `prune [--max-size 500MB] [--max-age 180d]`.

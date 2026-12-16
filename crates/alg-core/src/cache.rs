@@ -6,7 +6,7 @@
 //!   cache.json                              {"layout": 1}
 //!   db/aircraft.csv.gz, db/aircraft.json
 //!   releases/globe_history_<year>.md, .json
-//!   index/<YYYY-MM-DD>/<release-tag>.json
+//!   index/<YYYY-MM-DD>/<release-tag>.json, .used (when the day was last used)
 //!   traces/<YYYY-MM-DD>/<release-tag>/<icao>.json.gz
 //!   fixtures/                               development-only, rebuilt from recipes
 //! ```
@@ -20,6 +20,10 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::{Error, Result};
+
+mod ops;
+
+pub use ops::{ClearScope, DayUsage, Removed, Retention, Usage};
 
 /// The cache layout this code reads and writes.
 pub const LAYOUT_VERSION: u32 = 1;
