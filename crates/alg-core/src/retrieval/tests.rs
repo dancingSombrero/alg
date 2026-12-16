@@ -647,3 +647,36 @@ async fn live_2023_single_tar() {
     )
     .await;
 }
+
+#[tokio::test]
+async fn offline_days_say_so_in_plain_words() {
+    let dir = tempfile::tempdir().unwrap();
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let dead = format!("http://127.0.0.1:{port}");
+    let cfg = RetrievalConfig {
+        retry: RetryPolicy {
+            attempts: 1,
+            ..RetryPolicy::default()
+        },
+        endpoints: Endpoints {
+            github: dead.clone(),
+            raw: dead,
+        },
+        ..RetrievalConfig::default()
+    };
+    let r = Retriever::new(Cache::open(dir.path()).unwrap(), cfg).unwrap();
+    let hex: Hex = "a4417d".parse().unwrap();
+    let days =
+        crate::fetch::fetch_days(&r, hex, &[DAY], SourceChoice::Best, &Reporter::default()).await;
+    let text = days[0].result.as_ref().unwrap_err();
+    assert!(
+        text.starts_with("2026-12-08: no connection to GitHub. Check"),
+        "{text}"
+    );
+    assert!(days[0].detail.as_ref().unwrap().contains("127.0.0.1"));
+    assert!(!days[0].unpublished);
+}
