@@ -13,6 +13,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
 const app = resolve(import.meta.dirname, "..");
@@ -38,6 +39,16 @@ if (tag !== undefined && tag !== `v${version}`)
 const bundles = join(root, "target/release/bundle");
 rmSync(bundles, { recursive: true, force: true });
 run(process.execPath, [join(app, "scripts/bundle.ts")], app);
+
+// The programs must not tell who built them (bundle.ts shortens the paths).
+// The installers are compressed, so what goes into them is checked.
+const suffix = process.platform === "win32" ? ".exe" : "";
+for (const f of ["alg", "alg-app"]) {
+  const program = readFileSync(join(root, "target/release", f + suffix));
+  for (const encoding of ["latin1", "utf16le"] as const)
+    if (program.includes(Buffer.from(homedir(), encoding)))
+      throw new Error(`${f} contains the path ${homedir()}`);
+}
 
 const out = join(root, `target/release-artifacts/v${version}`);
 rmSync(out, { recursive: true, force: true });
