@@ -354,6 +354,8 @@ impl Retriever {
         let want = hex.to_string();
         let target = hex.bucket();
         let trace_path = self.cache.trace(&day_s, tag, &want)?;
+        // For retention only, so a failure here does not matter.
+        let _ = self.cache.mark_used(day);
         let cached_index = DayIndex::load(&self.cache, day, tag)?;
         let result = |urls, outcome, fallback_used| TraceFetch {
             release: release.clone(),

@@ -10,6 +10,7 @@ use anyhow::Context;
 use clap::{Parser, Subcommand};
 
 mod analyse;
+mod cache_cmd;
 mod dev;
 mod fetch;
 mod report;
@@ -121,9 +122,9 @@ enum Command {
     /// Aircraft database (tar1090-db) in the cache.
     #[command(subcommand)]
     Db(DbCommand),
-    /// Cache information.
+    /// Show, clear or prune the cache.
     #[command(subcommand)]
-    Cache(CacheCommand),
+    Cache(cache_cmd::CacheCommand),
     /// Development helpers (fixtures).
     #[command(subcommand, hide = true)]
     Dev(dev::DevCommand),
@@ -137,12 +138,6 @@ enum DbCommand {
         #[arg(long)]
         force: bool,
     },
-}
-
-#[derive(Subcommand)]
-enum CacheCommand {
-    /// Print the cache root (creating and initialising it if needed).
-    Path,
 }
 
 #[tokio::main]
@@ -252,11 +247,7 @@ async fn main() -> anyhow::Result<()> {
             );
             Ok(())
         }
-        Command::Cache(CacheCommand::Path) => {
-            let cache = open_cache(cli.cache_dir.as_deref())?;
-            println!("{}", cache.root().display());
-            Ok(())
-        }
+        Command::Cache(cmd) => cache_cmd::run(&cmd, &open_cache(cli.cache_dir.as_deref())?),
         Command::Dev(cmd) => dev::run(cmd, open_cache(cli.cache_dir.as_deref())?).await,
     }
 }
