@@ -3,12 +3,31 @@
 // usage: npm run bundle [-- <tauri build arguments>]
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync } from "node:fs";
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
 const app = resolve(import.meta.dirname, "..");
 const root = resolve(app, "..");
+
+// Panic messages and C asserts hold source paths, and with them the builder's
+// user name: shorten them. release.ts checks the result.
+const home = homedir();
+const cargoHome = process.env.CARGO_HOME ?? join(home, ".cargo");
+const remap = [
+  [home, "~"],
+  [cargoHome, "cargo"],
+  [root, "alg"],
+].map(([from, to]) => `--remap-path-prefix=${from}=${to}`);
+const env: NodeJS.ProcessEnv = {
+  ...process.env,
+  CARGO_ENCODED_RUSTFLAGS: [...(process.env.RUSTFLAGS?.split(" ") ?? []), ...remap].join("\x1f"),
+};
+if (process.platform === "win32")
+  env.CFLAGS = `${process.env.CFLAGS ?? ""} /d1trimfile:${home}\\`.trim();
+else env.CFLAGS = `${process.env.CFLAGS ?? ""} -ffile-prefix-map=${home}=~`.trim();
+
 const run = (cmd: string, args: string[], cwd: string) =>
-  execFileSync(cmd, args, { cwd, stdio: "inherit" });
+  execFileSync(cmd, args, { cwd, env, stdio: "inherit" });
 
 const host = /^host: (.+)$/m.exec(execFileSync("rustc", ["-vV"], { encoding: "utf8" }))![1]!;
 const exe = process.platform === "win32" ? ".exe" : "";
